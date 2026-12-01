@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+:root {
+  --bg-main: #312e2b;
+  --bg-bar: #262421;
+  --bg-card: #211f1c;
+  --bg-elevated: #3c3934;
+  --board-light: #eeeed2;
+  --board-dark: #769656;
+  --cta-green: #81b64c;
+  --cta-green-hover: #95cc5b;
+  --cta-green-border: #45752a;
+  --text-primary: #ffffff;
+  --text-secondary: #bababa;
+  --text-muted: #8b8987;
+}
+
+html,
+body {
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Chess.com 3D primary green button */
+.btn-chess-primary {
+  background-color: #81b64c;
+  border-bottom: 4px solid #45752a;
+  color: #ffffff;
+  font-weight: 800;
+  transition: transform 80ms ease, background-color 120ms ease, filter 120ms ease;
+}
+
+.btn-chess-primary:hover:not(:disabled) {
+  background-color: #90c45a;
+}
+
+.btn-chess-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.btn-chess-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Chess.com secondary dark 3D button */
+.btn-chess-dark {
+  background-color: #3c3934;
+  border-bottom: 3px solid #211f1c;
+  color: #e5e5e5;
+  font-weight: 700;
+  transition: transform 80ms ease, background-color 120ms ease;
+}
+
+.btn-chess-dark:hover:not(:disabled) {
+  background-color: #48443e;
+}
+
+.btn-chess-dark:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-chess-dark:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Hide scrollbars cleanly for horizontal move strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Coach speech bubble pointer triangle */
+.coach-bubble::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 16px;
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-right: 9px solid #ffffff;
+}
+
+/* Safe area helper */
+.safe-bottom {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}

@@ -1,0 +1,4 @@
+{
+  "useCustomMp3": false,
+  "note": "Lege eigene move.mp3, capture.mp3, check.mp3, castle.mp3, promote.mp3, game-end.mp3 in diesen Ordner und setze useCustomMp3 auf true."
+}
