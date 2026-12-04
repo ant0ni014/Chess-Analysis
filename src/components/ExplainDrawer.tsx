@@ -154,15 +154,15 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px] lg:pointer-events-none lg:items-stretch lg:justify-end lg:bg-transparent lg:backdrop-blur-none"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[82dvh] w-full max-w-[520px] flex-col rounded-t-2xl bg-[#1c1c1e] border-t border-white/15 shadow-2xl"
+        className="pointer-events-auto flex max-h-[82dvh] w-full max-w-[520px] flex-col rounded-t-2xl border-t border-white/15 bg-[#1c1c1e] shadow-2xl lg:h-[100dvh] lg:max-h-none lg:w-[420px] xl:w-[450px] lg:rounded-none lg:border-t-0 lg:border-l lg:border-white/[0.1] lg:bg-[#1c1c1e]/96 lg:backdrop-blur-xl"
       >
-        {/* Drag handle */}
-        <div className="flex justify-center pt-2.5 pb-1">
+        {/* Mobile drag handle */}
+        <div className="flex justify-center pt-2.5 pb-1 lg:hidden">
           <div className="h-1 w-10 rounded-full bg-white/20" />
         </div>
 
