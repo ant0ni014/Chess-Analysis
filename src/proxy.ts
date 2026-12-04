@@ -13,6 +13,7 @@ const PUBLIC_FILE_PREFIXES = [
   '/icons',
   '/manifest.json',
   '/coach.svg',
+  '/logo.png',
   '/favicon.ico',
 ];
 

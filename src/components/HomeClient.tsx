@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   RefreshCw,
@@ -10,14 +10,17 @@ import {
   Flame,
   Clock,
   Sun,
-  Sparkles,
   CheckCircle2,
   X,
   ChevronRight,
   User,
   ArrowRightLeft,
+  Trophy,
+  BookOpen,
+  BarChart3,
 } from 'lucide-react';
 import type { GameListItem, UserSettings } from '@/types/chess';
+import type { PlayerAllTimeStats } from '@/app/api/stats/route';
 import { analyzeGameWithStockfish, type AnalysisProgress } from '@/lib/game-analyzer';
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -31,6 +34,7 @@ import {
 import { PlayerAvatar } from '@/components/PlayerAvatar';
 import { SettingsModal } from '@/components/SettingsModal';
 import { ImportGameModal } from '@/components/ImportGameModal';
+import { MiniBoardPreview, parseGamePreview } from '@/components/MiniBoardPreview';
 
 interface HomeClientProps {
   initialSettings: UserSettings | null;
@@ -60,26 +64,42 @@ function getOutcome(result: string): OutcomeType {
   return 'loss';
 }
 
-function formatGameDate(iso: string): string {
+function formatGameTimeOnly(iso: string): string {
   try {
-    const d = new Date(iso);
-    const now = new Date();
-    const diffMs = now.getTime() - d.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    if (diffMins < 1) return 'Gerade eben';
-    if (diffMins < 60) return `vor ${diffMins} Min.`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24 && d.getDate() === now.getDate()) {
-      return `Heute, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
-    }
-    return d.toLocaleDateString('de-DE', {
-      day: '2-digit',
-      month: '2-digit',
+    return new Date(iso).toLocaleTimeString('de-DE', {
       hour: '2-digit',
       minute: '2-digit',
     });
   } catch {
     return '';
+  }
+}
+
+function getDayGroupInfo(iso: string): { key: string; label: string } {
+  try {
+    const d = new Date(iso);
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const gameDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((todayStart - gameDayStart) / 86_400_000);
+
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+
+    if (diffDays === 0) return { key, label: 'Heute' };
+    if (diffDays === 1) return { key, label: 'Gestern' };
+
+    const sameYear = d.getFullYear() === now.getFullYear();
+    const label = d.toLocaleDateString('de-DE', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+      ...(sameYear ? {} : { year: 'numeric' }),
+    });
+    return { key, label };
+  } catch {
+    return { key: 'unknown', label: 'Weitere Partien' };
   }
 }
 
@@ -125,6 +145,7 @@ export function HomeClient({
   const [games, setGames] = useState<GameListItem[]>(initialGames);
   const [recentUsers, setRecentUsers] = useState<string[]>([]);
   const [storageMode, setStorageMode] = useState<'supabase' | 'local'>(initialStorageMode);
+  const [allTimeStats, setAllTimeStats] = useState<PlayerAllTimeStats | null>(null);
 
   // Quick Username Login / Switcher
   const [loginInput, setLoginInput] = useState('');
@@ -148,6 +169,19 @@ export function HomeClient({
   // Pull-to-refresh touch tracking
   const touchStartYRef = useRef<number | null>(null);
   const [pullDistance, setPullDistance] = useState(0);
+
+  const fetchAllTimeStats = useCallback(async (username: string) => {
+    const clean = username.trim();
+    if (!clean) return;
+    try {
+      const res = await fetch(`/api/stats?username=${encodeURIComponent(clean)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { stats?: PlayerAllTimeStats };
+      if (data.stats) setAllTimeStats(data.stats);
+    } catch {
+      // non-fatal
+    }
+  }, []);
 
   const syncGames = useCallback(
     async (usernameOverride?: string, silent = false) => {
@@ -232,6 +266,7 @@ export function HomeClient({
           setGames(await listClientGamesWithAnalysis(activeUser));
         }
         setHydrating(false);
+        void fetchAllTimeStats(activeUser);
         void syncGames(activeUser, false);
       } else {
         setHydrating(false);
@@ -274,9 +309,11 @@ export function HomeClient({
     setAccountModalOpen(false);
     setLoginInput('');
     setSyncError(null);
+    setAllTimeStats(null);
 
     const cachedGames = await listClientGamesWithAnalysis(clean);
     setGames(cachedGames);
+    void fetchAllTimeStats(clean);
     void syncGames(clean, false);
   }
 
@@ -339,6 +376,63 @@ export function HomeClient({
     abortControllerRef.current?.abort();
   }
 
+  const lowerUser = settings.chess_username.trim().toLowerCase();
+
+  // Compute average accuracy across all analyzed games for this user
+  const avgAnalyzedAccuracy = useMemo(() => {
+    const accs: number[] = [];
+    for (const g of games) {
+      if (!g.analysis_summary) continue;
+      const isW = g.white_username.toLowerCase() === lowerUser;
+      accs.push(isW ? g.analysis_summary.white_accuracy : g.analysis_summary.black_accuracy);
+    }
+    if (accs.length === 0) return null;
+    return accs.reduce((a, b) => a + b, 0) / accs.length;
+  }, [games, lowerUser]);
+
+  const filteredGames = useMemo(
+    () =>
+      games.filter((g) => {
+        if (filter === 'analyzed') return g.analysis_summary !== null;
+        if (filter === 'pending') return g.analysis_summary === null;
+        return true;
+      }),
+    [filter, games]
+  );
+
+  // Group filtered games by day with daily W/L/D summary
+  const dayGroups = useMemo(() => {
+    const groups: Array<{
+      key: string;
+      label: string;
+      wins: number;
+      losses: number;
+      draws: number;
+      games: GameListItem[];
+    }> = [];
+    const map = new Map<string, (typeof groups)[number]>();
+
+    for (const g of filteredGames) {
+      const { key, label } = getDayGroupInfo(g.end_time);
+      let group = map.get(key);
+      if (!group) {
+        group = { key, label, wins: 0, losses: 0, draws: 0, games: [] };
+        map.set(key, group);
+        groups.push(group);
+      }
+      group.games.push(g);
+      const isW = g.white_username.toLowerCase() === lowerUser;
+      const outcome = getOutcome(isW ? g.white_result : g.black_result);
+      if (outcome === 'win') group.wins++;
+      else if (outcome === 'loss') group.losses++;
+      else group.draws++;
+    }
+
+    return groups;
+  }, [filteredGames, lowerUser]);
+
+  const analyzedCount = games.filter((g) => g.analysis_summary !== null).length;
+
   // Initial Hydration Spinner
   if (hydrating) {
     return (
@@ -353,11 +447,14 @@ export function HomeClient({
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#312e2b] px-4 py-10">
         <div className="w-full max-w-md rounded-2xl bg-[#262421] p-6 sm:p-7 ring-1 ring-white/10 shadow-2xl">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#81b64c]/20 ring-1 ring-[#81b64c]/40">
-            <Sparkles className="h-7 w-7 text-[#81b64c]" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="Chess Analysis Logo"
+            className="mx-auto mb-4 h-16 w-16 rounded-2xl object-cover shadow-lg ring-1 ring-white/15"
+          />
           <h1 className="text-center text-xl font-extrabold text-white">
-            Chess Game Review
+            Chess Analysis
           </h1>
           <p className="mt-1.5 text-center text-xs sm:text-sm text-[#bababa]">
             Gib deinen <strong className="text-white">Chess.com-Benutzernamen</strong> ein, um
@@ -419,16 +516,6 @@ export function HomeClient({
     );
   }
 
-  const lowerUser = settings.chess_username.trim().toLowerCase();
-
-  const filteredGames = games.filter((g) => {
-    if (filter === 'analyzed') return g.analysis_summary !== null;
-    if (filter === 'pending') return g.analysis_summary === null;
-    return true;
-  });
-
-  const analyzedCount = games.filter((g) => g.analysis_summary !== null).length;
-
   return (
     <div
       className="flex min-h-[100dvh] flex-col bg-[#312e2b]"
@@ -448,6 +535,7 @@ export function HomeClient({
       onTouchEnd={() => {
         if (pullDistance > 65 && !syncing) {
           void syncGames();
+          void fetchAllTimeStats(settings.chess_username);
         }
         touchStartYRef.current = null;
         setPullDistance(0);
@@ -455,14 +543,17 @@ export function HomeClient({
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#262421] safe-top">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#81b64c]/20 ring-1 ring-[#81b64c]/40">
-              <Sparkles className="h-4 w-4 text-[#81b64c]" />
-            </div>
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Logo"
+              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow ring-1 ring-white/15"
+            />
             <div className="min-w-0">
               <h1 className="truncate text-sm sm:text-base font-extrabold leading-tight text-white">
-                Game Review
+                Chess Analysis
               </h1>
               <button
                 type="button"
@@ -505,7 +596,10 @@ export function HomeClient({
             </button>
             <button
               type="button"
-              onClick={() => void syncGames()}
+              onClick={() => {
+                void syncGames();
+                void fetchAllTimeStats(settings.chess_username);
+              }}
               disabled={syncing}
               title="Jetzt mit Chess.com synchronisieren"
               className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95 disabled:opacity-50"
@@ -532,8 +626,84 @@ export function HomeClient({
         )}
       </header>
 
-      {/* Main Container (Mobile compact, PC spacious max-w-5xl) */}
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 pt-2.5 sm:px-5 sm:pt-4">
+      {/* Main Single-Column Container (Mobile & Laptop) */}
+      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 pt-3 sm:px-5 sm:pt-4">
+        {/* All-Time Chess.com Stats Strip */}
+        {allTimeStats && (
+          <section className="mb-3 rounded-2xl bg-[#262421] p-3 sm:p-3.5 ring-1 ring-white/5 shadow-sm">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#bababa]">
+                <BarChart3 className="h-3.5 w-3.5 text-[#81b64c]" />
+                <span>All-Time Stats · {allTimeStats.username}</span>
+              </div>
+              {allTimeStats.totalGames > 0 && (
+                <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                  <span className="text-[#9c9a97]">{allTimeStats.totalGames} Partien</span>
+                  <span className="text-white/20">·</span>
+                  <span className="text-[#9ce05a]">{allTimeStats.totalWins}S</span>
+                  <span className="text-[#ff7769]">{allTimeStats.totalLosses}N</span>
+                  <span className="text-[#bababa]">{allTimeStats.totalDraws}R</span>
+                  <span className="rounded bg-[#81b64c]/20 px-1.5 py-0.2 text-[10px] font-extrabold text-[#9ce05a]">
+                    {allTimeStats.winRate}%
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {allTimeStats.modes.map((m) => (
+                <div
+                  key={m.key}
+                  className="flex items-center justify-between rounded-xl bg-[#211f1c] px-2.5 py-2 ring-1 ring-white/5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TimeControlIcon timeClass={m.key} />
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-bold text-[#9c9a97]">{m.label}</div>
+                      <div className="text-sm sm:text-base font-black leading-tight text-white tabular-nums">
+                        {m.rating ?? '—'}
+                      </div>
+                    </div>
+                  </div>
+                  {m.bestRating && (
+                    <div className="text-right">
+                      <div className="text-[9px] font-bold uppercase text-[#7c7975]">Best</div>
+                      <div className="text-[11px] font-extrabold text-[#d4d2cf] tabular-nums">
+                        {m.bestRating}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {/* Local Analyzed Accuracy / Puzzle Best */}
+              <div className="flex items-center justify-between rounded-xl bg-[#211f1c] px-2.5 py-2 ring-1 ring-white/5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-[#d4af37]" />
+                  <div className="min-w-0">
+                    <div className="text-[10.5px] font-bold text-[#9c9a97]">
+                      {avgAnalyzedAccuracy !== null ? 'Ø Genauigkeit' : 'Rätsel Best'}
+                    </div>
+                    <div className="text-sm sm:text-base font-black leading-tight text-white tabular-nums">
+                      {avgAnalyzedAccuracy !== null
+                        ? `${avgAnalyzedAccuracy.toFixed(1)} %`
+                        : allTimeStats.puzzleBest ?? '—'}
+                    </div>
+                  </div>
+                </div>
+                {avgAnalyzedAccuracy !== null && (
+                  <div className="text-right">
+                    <div className="text-[9px] font-bold uppercase text-[#7c7975]">Reviews</div>
+                    <div className="text-[11px] font-extrabold text-[#81b64c] tabular-nums">
+                      {analyzedCount}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Status banners */}
         <div className="space-y-2">
           {newGamesBanner > 0 && (
@@ -597,20 +767,25 @@ export function HomeClient({
           </div>
         </div>
 
-        {/* Games Grid (1 col Mobile, 2 cols Tablet/PC) */}
-        <main className="flex-1 py-2.5 pb-8 safe-bottom">
+        {/* Single-Column Day-Grouped Games List (1 match per row on both Mobile & Laptop) */}
+        <main className="flex-1 py-3 pb-10 safe-bottom space-y-4">
           {syncing && games.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div className="space-y-2 pt-1">
+              {[0, 1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className="h-[66px] animate-pulse rounded-xl bg-[#262421] ring-1 ring-white/5"
+                  className="h-[72px] animate-pulse rounded-xl bg-[#262421] ring-1 ring-white/5"
                 />
               ))}
             </div>
-          ) : filteredGames.length === 0 ? (
+          ) : dayGroups.length === 0 ? (
             <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-2xl bg-[#262421] p-6 text-center ring-1 ring-white/5">
-              <Sparkles className="mb-3 h-9 w-9 text-[#81b64c]" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.png"
+                alt="Logo"
+                className="mb-3 h-12 w-12 rounded-xl object-cover opacity-90"
+              />
               <h2 className="text-base font-extrabold text-white">Keine Partien gefunden</h2>
               <p className="mt-1 text-xs text-[#bababa]">
                 {games.length === 0
@@ -645,146 +820,195 @@ export function HomeClient({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-2.5">
-              {filteredGames.map((game) => {
-                const isWhite = game.white_username.toLowerCase() === lowerUser;
-                const oppName = isWhite ? game.black_username : game.white_username;
-                const oppRating = isWhite ? game.black_rating : game.white_rating;
-                const oppAvatar = isWhite ? game.black_avatar : game.white_avatar;
-                const ownResult = isWhite ? game.white_result : game.black_result;
-                const outcome = getOutcome(ownResult);
-                const ownAccuracy = game.analysis_summary
-                  ? isWhite
-                    ? game.analysis_summary.white_accuracy
-                    : game.analysis_summary.black_accuracy
-                  : null;
+            dayGroups.map((group) => (
+              <section key={group.key} className="space-y-2">
+                {/* Day Header Divider */}
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-[#e5e5e5]">
+                      {group.label}
+                    </h2>
+                    <span className="rounded-full bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-[#9c9a97] ring-1 ring-white/5">
+                      {group.games.length} {group.games.length === 1 ? 'Partie' : 'Partien'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold tabular-nums">
+                    {group.wins > 0 && <span className="text-[#9ce05a]">{group.wins}S</span>}
+                    {group.losses > 0 && <span className="text-[#ff7769]">{group.losses}N</span>}
+                    {group.draws > 0 && <span className="text-[#bababa]">{group.draws}R</span>}
+                  </div>
+                </div>
 
-                const isThisAnalyzing = analyzingGameId === game.id;
+                {/* Matches of that day — strictly 1 match per row */}
+                <div className="space-y-2">
+                  {group.games.map((game) => {
+                    const isWhite = game.white_username.toLowerCase() === lowerUser;
+                    const oppName = isWhite ? game.black_username : game.white_username;
+                    const oppRating = isWhite ? game.black_rating : game.white_rating;
+                    const oppAvatar = isWhite ? game.black_avatar : game.white_avatar;
+                    const ownResult = isWhite ? game.white_result : game.black_result;
+                    const outcome = getOutcome(ownResult);
+                    const ownAccuracy = game.analysis_summary
+                      ? isWhite
+                        ? game.analysis_summary.white_accuracy
+                        : game.analysis_summary.black_accuracy
+                      : null;
+                    const oppAccuracy = game.analysis_summary
+                      ? isWhite
+                        ? game.analysis_summary.black_accuracy
+                        : game.analysis_summary.white_accuracy
+                      : null;
 
-                const outcomeBadge =
-                  outcome === 'win'
-                    ? { text: 'Sieg', cls: 'bg-[#81b64c]/20 text-[#9ce05a] ring-[#81b64c]/40' }
-                    : outcome === 'loss'
-                      ? { text: 'Niederlage', cls: 'bg-[#ca3431]/20 text-[#ff7769] ring-[#ca3431]/40' }
-                      : { text: 'Remis', cls: 'bg-white/10 text-[#d4d2cf] ring-white/15' };
+                    const isThisAnalyzing = analyzingGameId === game.id;
+                    const { moveCount } = parseGamePreview(game.id, game.pgn);
 
-                return (
-                  <div
-                    key={game.id}
-                    onClick={() => {
-                      if (game.analysis_summary && !analyzingGameId) {
-                        router.push(`/review/${encodeURIComponent(game.id)}`);
-                      }
-                    }}
-                    className={`rounded-xl bg-[#262421] px-2.5 py-2 sm:p-3 ring-1 ring-white/5 transition-colors ${
-                      game.analysis_summary
-                        ? 'cursor-pointer hover:bg-[#2c2926] active:bg-[#211f1c]'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      {/* Left: Opponent Avatar + Details */}
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="relative">
-                          <PlayerAvatar username={oppName} avatarUrl={oppAvatar} size="sm" />
-                          <span
-                            title={isWhite ? 'Du hast mit Weiß gespielt' : 'Du hast mit Schwarz gespielt'}
-                            className={`absolute -right-1 -bottom-1 h-3 w-3 rounded-[3px] border border-[#262421] shadow ${
-                              isWhite ? 'bg-[#f5f5f5]' : 'bg-[#1a1917] ring-1 ring-white/40'
-                            }`}
-                          />
-                        </div>
+                    const outcomeBadge =
+                      outcome === 'win'
+                        ? { text: 'Sieg', cls: 'bg-[#81b64c]/20 text-[#9ce05a] ring-[#81b64c]/40' }
+                        : outcome === 'loss'
+                          ? { text: 'Niederlage', cls: 'bg-[#ca3431]/20 text-[#ff7769] ring-[#ca3431]/40' }
+                          : { text: 'Remis', cls: 'bg-white/10 text-[#d4d2cf] ring-white/15' };
 
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate text-[13px] sm:text-sm font-extrabold text-white">
-                              {oppName}
-                            </span>
-                            {oppRating && (
-                              <span className="shrink-0 text-[11px] font-semibold text-[#9c9a97]">
-                                ({oppRating})
-                              </span>
+                    return (
+                      <div
+                        key={game.id}
+                        onClick={() => {
+                          if (game.analysis_summary && !analyzingGameId) {
+                            router.push(`/review/${encodeURIComponent(game.id)}`);
+                          }
+                        }}
+                        className={`rounded-xl bg-[#262421] px-2.5 py-2 sm:px-3.5 sm:py-2.5 ring-1 ring-white/5 transition-colors ${
+                          game.analysis_summary
+                            ? 'cursor-pointer hover:bg-[#2c2926] active:bg-[#211f1c]'
+                            : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          {/* Left: Mini Board Preview + Opponent Info + Opening Meta */}
+                          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+                            <MiniBoardPreview
+                              gameId={game.id}
+                              pgn={game.pgn}
+                              orientation={isWhite ? 'white' : 'black'}
+                              className="h-12 w-12 sm:h-14 sm:w-14"
+                            />
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <div className="relative shrink-0">
+                                  <PlayerAvatar
+                                    username={oppName}
+                                    avatarUrl={oppAvatar}
+                                    size="xs"
+                                  />
+                                  <span
+                                    title={isWhite ? 'Du warst Weiß' : 'Du warst Schwarz'}
+                                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-[2px] border border-[#262421] ${
+                                      isWhite ? 'bg-[#f5f5f5]' : 'bg-[#1a1917] ring-1 ring-white/40'
+                                    }`}
+                                  />
+                                </div>
+                                <span className="truncate text-[13px] sm:text-sm font-extrabold text-white">
+                                  {oppName}
+                                </span>
+                                {oppRating && (
+                                  <span className="shrink-0 text-[11px] sm:text-xs font-semibold text-[#9c9a97]">
+                                    ({oppRating})
+                                  </span>
+                                )}
+                                <span
+                                  className={`shrink-0 rounded px-1.5 py-0.2 text-[10px] font-bold ring-1 ${outcomeBadge.cls}`}
+                                >
+                                  {outcomeBadge.text}
+                                </span>
+                              </div>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:text-xs text-[#9c9a97]">
+                                <span className="inline-flex items-center gap-1 font-semibold text-[#d4d2cf]">
+                                  <TimeControlIcon timeClass={game.time_class} />
+                                  {timeClassLabel(game.time_class)}
+                                </span>
+                                {moveCount > 0 && <span>{moveCount} Züge</span>}
+                                <span>{formatGameTimeOnly(game.end_time)}</span>
+                                {game.opening_name && (
+                                  <span className="hidden sm:inline-flex items-center gap-1 truncate max-w-[260px] text-[#bababa]">
+                                    <BookOpen className="h-3 w-3 shrink-0 text-[#a88865]" />
+                                    <span className="truncate">{game.opening_name}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Right: Accuracy / Review Pill OR Analyze CTA */}
+                          <div className="shrink-0">
+                            {ownAccuracy !== null ? (
+                              <div className="flex items-center gap-2">
+                                <div className="flex flex-col items-end">
+                                  <span className="rounded-lg bg-[#3c3934] px-2.5 py-0.5 text-xs sm:text-sm font-extrabold text-white ring-1 ring-[#81b64c]/40 tabular-nums">
+                                    {ownAccuracy.toFixed(1)} %
+                                  </span>
+                                  {oppAccuracy !== null && (
+                                    <span className="mt-0.5 hidden sm:inline text-[10px] font-semibold text-[#9c9a97] tabular-nums">
+                                      Gegner {oppAccuracy.toFixed(1)} %
+                                    </span>
+                                  )}
+                                </div>
+                                <ChevronRight className="h-4 w-4 text-[#7c7975]" />
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={Boolean(analyzingGameId)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleAnalyzeGame(game);
+                                }}
+                                className="btn-chess-primary rounded-lg px-3 py-1.5 text-[11px] sm:text-xs"
+                              >
+                                {isThisAnalyzing ? 'Läuft…' : 'Analysieren'}
+                              </button>
                             )}
                           </div>
-
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] sm:text-[11px] text-[#9c9a97]">
-                            <span className="inline-flex items-center gap-1 font-semibold text-[#d4d2cf]">
-                              <TimeControlIcon timeClass={game.time_class} />
-                              {timeClassLabel(game.time_class)}
-                            </span>
-                            <span
-                              className={`rounded px-1.5 py-0.2 text-[10px] font-bold ring-1 ${outcomeBadge.cls}`}
-                            >
-                              {outcomeBadge.text}
-                            </span>
-                            <span>{formatGameDate(game.end_time)}</span>
-                          </div>
                         </div>
-                      </div>
 
-                      {/* Right: Analyzed accuracy pill OR Analyze CTA */}
-                      <div className="shrink-0">
-                        {ownAccuracy !== null ? (
-                          <div className="flex items-center gap-1">
-                            <div className="flex flex-col items-end">
-                              <span className="rounded-lg bg-[#3c3934] px-2 py-0.5 text-xs font-extrabold text-white ring-1 ring-[#81b64c]/40">
-                                {ownAccuracy.toFixed(1)} %
+                        {/* Inline Stockfish Progress Bar when analyzing this game */}
+                        {isThisAnalyzing && analysisProgress && (
+                          <div className="mt-2.5 rounded-lg bg-[#211f1c] p-2 ring-1 ring-[#81b64c]/30">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-bold text-white">
+                                {analysisProgress.phaseLabel}
                               </span>
-                              <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#81b64c]">
-                                Review
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-extrabold text-[#81b64c]">
+                                  {analysisProgress.percent} %
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCancelAnalysis();
+                                  }}
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#bababa] hover:bg-white/10 hover:text-white"
+                                >
+                                  Abbruch
+                                </button>
+                              </div>
                             </div>
-                            <ChevronRight className="h-4 w-4 text-[#7c7975]" />
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#312e2b]">
+                              <div
+                                className="h-full rounded-full bg-[#81b64c] transition-all duration-200"
+                                style={{ width: `${analysisProgress.percent}%` }}
+                              />
+                            </div>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={Boolean(analyzingGameId)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleAnalyzeGame(game);
-                            }}
-                            className="btn-chess-primary rounded-lg px-2.5 py-1.5 text-[11px] sm:text-xs"
-                          >
-                            {isThisAnalyzing ? 'Läuft…' : 'Analysieren'}
-                          </button>
                         )}
                       </div>
-                    </div>
-
-                    {/* Inline Stockfish Progress Bar when analyzing this game */}
-                    {isThisAnalyzing && analysisProgress && (
-                      <div className="mt-2.5 rounded-lg bg-[#211f1c] p-2 ring-1 ring-[#81b64c]/30">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-white">{analysisProgress.phaseLabel}</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-extrabold text-[#81b64c]">
-                              {analysisProgress.percent} %
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleCancelAnalysis();
-                              }}
-                              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#bababa] hover:bg-white/10 hover:text-white"
-                            >
-                              Abbruch
-                            </button>
-                          </div>
-                        </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#312e2b]">
-                          <div
-                            className="h-full rounded-full bg-[#81b64c] transition-all duration-200"
-                            style={{ width: `${analysisProgress.percent}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))
           )}
         </main>
       </div>
@@ -881,6 +1105,8 @@ export function HomeClient({
           setSettings(updated);
           void getRecentUsernames().then(setRecentUsers);
           if (usernameChanged) {
+            setAllTimeStats(null);
+            void fetchAllTimeStats(updated.chess_username);
             void listClientGamesWithAnalysis(updated.chess_username).then(setGames);
             void syncGames(updated.chess_username, false);
           }
