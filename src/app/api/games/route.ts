@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import {
   getSettings,
   getStorageMode,
+  isSupabaseConfigured,
   listGamesWithAnalysis,
   upsertGames,
 } from '@/lib/db';
@@ -27,10 +28,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const settings = await getSettings();
-    const body = (await request.json()) as { pgn?: string; url?: string };
+    const body = (await request.json()) as { pgn?: string; url?: string; username?: string };
     const pgnInput = (body.pgn ?? '').trim();
     const urlInput = (body.url ?? '').trim();
+    const settings = await getSettings();
+    const activeUsername = (body.username ?? '').trim() || settings.chess_username;
 
     if (!pgnInput && !urlInput) {
       return NextResponse.json(
@@ -44,7 +46,7 @@ export async function POST(request: NextRequest) {
     if (pgnInput) {
       gameRecord = parseManualPgnToGameRecord(
         pgnInput,
-        settings.chess_username,
+        activeUsername,
         urlInput || undefined
       );
     } else if (urlInput) {
@@ -54,7 +56,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      gameRecord = await findChessComGameByUrl(urlInput, settings.chess_username);
+      gameRecord = await findChessComGameByUrl(urlInput, activeUsername);
       if (!gameRecord) {
         return NextResponse.json(
           {
@@ -70,20 +72,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Import fehlgeschlagen.' }, { status: 400 });
     }
 
-    await upsertGames([gameRecord]);
-    await refreshMissingPlayerAvatars(
+    const avatarMap = await refreshMissingPlayerAvatars(
       [gameRecord.white_username, gameRecord.black_username],
-      settings.chess_username,
+      activeUsername,
       4
     );
 
-    const games = await listGamesWithAnalysis(settings.chess_username);
-    const imported = games.find((g) => g.id === gameRecord!.id) ?? null;
+    const enrichedGame = {
+      ...gameRecord,
+      white_avatar: avatarMap.get(gameRecord.white_username.toLowerCase()) ?? null,
+      black_avatar: avatarMap.get(gameRecord.black_username.toLowerCase()) ?? null,
+      analysis_summary: null,
+    };
+
+    if (isSupabaseConfigured()) {
+      await upsertGames([gameRecord]);
+      const games = await listGamesWithAnalysis(activeUsername);
+      const imported = games.find((g) => g.id === gameRecord!.id) ?? enrichedGame;
+      return NextResponse.json({
+        ok: true,
+        game: imported,
+        games,
+      });
+    }
 
     return NextResponse.json({
       ok: true,
-      game: imported,
-      games,
+      game: enrichedGame,
+      games: [enrichedGame],
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Fehler beim Importieren der Partie.';

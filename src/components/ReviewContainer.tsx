@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Cpu, ArrowLeft } from 'lucide-react';
+import { Cpu, ArrowLeft, AlertCircle } from 'lucide-react';
 import type {
   GameAnalysis,
   GameRecord,
@@ -13,21 +13,31 @@ import {
   analyzeGameWithStockfish,
   type AnalysisProgress,
 } from '@/lib/game-analyzer';
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  getClientAnalysis,
+  getClientGame,
+  getClientOpeningStats,
+  getClientSettings,
+  saveClientAnalysis,
+} from '@/lib/client-store';
 import { ReviewSummaryScreen } from '@/components/ReviewSummaryScreen';
 import { MoveReviewScreen } from '@/components/MoveReviewScreen';
 import { SettingsModal } from '@/components/SettingsModal';
 
 interface ReviewContainerProps {
-  game: GameRecord & { white_avatar: string | null; black_avatar: string | null };
+  gameId: string;
+  initialGame: (GameRecord & { white_avatar: string | null; black_avatar: string | null }) | null;
   initialAnalysis: GameAnalysis | null;
-  initialSettings: UserSettings;
+  initialSettings: UserSettings | null;
   initialOpeningStats: OpeningStats | null;
   storageMode: 'supabase' | 'local';
   pinEnabled: boolean;
 }
 
 export function ReviewContainer({
-  game,
+  gameId,
+  initialGame,
   initialAnalysis,
   initialSettings,
   initialOpeningStats,
@@ -35,7 +45,11 @@ export function ReviewContainer({
   pinEnabled,
 }: ReviewContainerProps) {
   const router = useRouter();
-  const [settings, setSettings] = useState<UserSettings>(initialSettings);
+  const [hydrating, setHydrating] = useState(!initialGame);
+  const [game, setGame] = useState(initialGame);
+  const [settings, setSettings] = useState<UserSettings>(
+    initialSettings ?? DEFAULT_CLIENT_SETTINGS
+  );
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(initialAnalysis);
   const [openingStats, setOpeningStats] = useState<OpeningStats | null>(initialOpeningStats);
 
@@ -44,13 +58,62 @@ export function ReviewContainer({
   const [startInFreeMode, setStartInFreeMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const [analyzing, setAnalyzing] = useState(!initialAnalysis);
+  const [analyzing, setAnalyzing] = useState(false);
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  // Hydrate game, analysis, settings & opening stats from browser IndexedDB
+  useEffect(() => {
+    let cancelled = false;
+    async function hydrate() {
+      const [localSettings, localGame, localAnalysis] = await Promise.all([
+        getClientSettings(),
+        initialGame ? Promise.resolve(initialGame) : getClientGame(gameId),
+        initialAnalysis ? Promise.resolve(initialAnalysis) : getClientAnalysis(gameId),
+      ]);
+
+      if (cancelled) return;
+
+      const resolvedSettings =
+        localSettings.chess_username ? localSettings : (initialSettings ?? localSettings);
+      setSettings(resolvedSettings);
+
+      if (localGame) {
+        setGame(localGame);
+        const resolvedAnalysis = localAnalysis ?? initialAnalysis;
+        if (resolvedAnalysis) {
+          setAnalysis(resolvedAnalysis);
+        }
+        if (!initialOpeningStats) {
+          const lastBook = resolvedAnalysis?.moves_data
+            ? [...resolvedAnalysis.moves_data]
+                .reverse()
+                .find((m) => m.classification === 'book' && m.openingName)
+            : null;
+          const stats = await getClientOpeningStats(
+            resolvedSettings.chess_username,
+            lastBook?.openingEco ?? localGame.opening_eco,
+            lastBook?.openingName ?? localGame.opening_name
+          );
+          if (!cancelled) setOpeningStats(stats);
+        }
+      }
+
+      if (!cancelled) setHydrating(false);
+    }
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [gameId, initialAnalysis, initialGame, initialOpeningStats, initialSettings]);
+
   const runAnalysis = useCallback(
-    async (presetOverride?: UserSettings['analysis_preset']) => {
+    async (
+      targetGame: GameRecord & { white_avatar: string | null; black_avatar: string | null },
+      presetOverride?: UserSettings['analysis_preset']
+    ) => {
       setAnalyzing(true);
       setError(null);
       setProgress({
@@ -65,26 +128,28 @@ export function ReviewContainer({
 
       try {
         const result = await analyzeGameWithStockfish(
-          game,
+          targetGame,
           presetOverride ?? settings.analysis_preset,
           {
             onProgress: (p) => setProgress(p),
             signal: controller.signal,
-            persist: true,
+            persist: storageMode === 'supabase',
           }
         );
+
+        await saveClientAnalysis(result);
         setAnalysis(result);
 
-        // Refresh opening stats now that book moves are resolved
-        const detailRes = await fetch(`/api/games/${encodeURIComponent(game.id)}`);
-        if (detailRes.ok) {
-          const detailData = (await detailRes.json()) as {
-            openingStats?: OpeningStats | null;
-          };
-          if (detailData.openingStats !== undefined) {
-            setOpeningStats(detailData.openingStats);
-          }
-        }
+        // Compute opening stats locally
+        const lastBook = [...result.moves_data]
+          .reverse()
+          .find((m) => m.classification === 'book' && m.openingName);
+        const stats = await getClientOpeningStats(
+          settings.chess_username,
+          lastBook?.openingEco ?? targetGame.opening_eco,
+          lastBook?.openingName ?? targetGame.opening_name
+        );
+        setOpeningStats(stats);
       } catch (err) {
         if (!controller.signal.aborted) {
           setError(err instanceof Error ? err.message : 'Analyse fehlgeschlagen.');
@@ -95,20 +160,49 @@ export function ReviewContainer({
         abortRef.current = null;
       }
     },
-    [game, settings.analysis_preset]
+    [settings.analysis_preset, settings.chess_username, storageMode]
   );
 
-  // Auto-run analysis if someone navigated directly to an unanalyzed game URL
+  // Auto-run analysis once hydrated if the game has no saved analysis yet
   const autoTriggeredRef = useRef(false);
   useEffect(() => {
-    if (!initialAnalysis && !autoTriggeredRef.current) {
+    if (!hydrating && game && !analysis && !autoTriggeredRef.current) {
       autoTriggeredRef.current = true;
-      void runAnalysis();
+      void runAnalysis(game);
     }
     return () => {
       abortRef.current?.abort();
     };
-  }, [initialAnalysis, runAnalysis]);
+  }, [hydrating, game, analysis, runAnalysis]);
+
+  if (hydrating) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#312e2b]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#81b64c] border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!game) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#312e2b] px-6 text-center">
+        <div className="w-full max-w-sm rounded-2xl bg-[#262421] p-6 ring-1 ring-white/10 shadow-xl">
+          <AlertCircle className="mx-auto mb-3 h-10 w-10 text-[#e6912c]" />
+          <h1 className="text-lg font-extrabold text-white">Partie nicht gefunden</h1>
+          <p className="mt-1.5 text-xs text-[#bababa]">
+            Diese Partie ist in diesem Browser noch nicht gespeichert. Synchronisiere deine Partien auf der Startseite und öffne sie erneut.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push('/')}
+            className="btn-chess-primary mt-5 w-full rounded-xl py-2.5 text-sm"
+          >
+            Zur Startseite
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!analysis || analyzing) {
     return (
@@ -144,7 +238,7 @@ export function ReviewContainer({
               </p>
               <button
                 type="button"
-                onClick={() => void runAnalysis()}
+                onClick={() => void runAnalysis(game)}
                 className="btn-chess-primary w-full rounded-xl py-2.5 text-sm"
               >
                 Erneut versuchen
@@ -187,7 +281,7 @@ export function ReviewContainer({
             setView('moves');
           }}
           onOpenSettings={() => setSettingsOpen(true)}
-          onReanalyze={() => void runAnalysis(settings.analysis_preset)}
+          onReanalyze={() => void runAnalysis(game, settings.analysis_preset)}
           reanalyzing={analyzing}
         />
       ) : (

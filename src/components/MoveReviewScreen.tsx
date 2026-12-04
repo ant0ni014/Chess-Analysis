@@ -518,21 +518,55 @@ export function MoveReviewScreen({
   // Derived Board State (FEN, Eval, Highlights, Badge, Arrows)
   // -------------------------------------------------------------------------
 
+  // Compute actual resulting position when "Am besten" preview is toggled ON
+  const bestMovePreview = useMemo(() => {
+    if (
+      !showBestArrow ||
+      freeMode ||
+      pvPlayback.active ||
+      retryState.active ||
+      !currentMove ||
+      !currentMove.bestMoveUci ||
+      currentMove.bestMoveUci.length < 4
+    ) {
+      return null;
+    }
+    try {
+      const c = new Chess(currentMove.fenBefore);
+      const from = currentMove.bestMoveUci.slice(0, 2);
+      const to = currentMove.bestMoveUci.slice(2, 4);
+      const promotion =
+        currentMove.bestMoveUci.length >= 5 ? currentMove.bestMoveUci[4] : undefined;
+      const mv = c.move({ from, to, promotion });
+      if (!mv) return null;
+      return {
+        fenAfter: c.fen(),
+        from,
+        to,
+        sanDe: sanToGerman(mv.san),
+      };
+    } catch {
+      return null;
+    }
+  }, [currentMove, freeMode, pvPlayback.active, retryState.active, showBestArrow]);
+
   const displayedFen = useMemo(() => {
     if (freeMode) return activeFreeFen;
     if (pvPlayback.active && pvPlayback.fens[pvPlayback.stepIndex]) {
       return pvPlayback.fens[pvPlayback.stepIndex];
     }
     if (retryState.active) return retryState.fen;
+    if (bestMovePreview) return bestMovePreview.fenAfter;
     return currentMove ? currentMove.fenAfter : START_FEN;
-  }, [activeFreeFen, currentMove, freeMode, pvPlayback, retryState]);
+  }, [activeFreeFen, bestMovePreview, currentMove, freeMode, pvPlayback, retryState]);
 
   const displayedEval: EvalScore = useMemo(() => {
     if (freeMode && liveLines[0]) return liveLines[0].evalScore;
+    if (bestMovePreview && currentMove) return currentMove.evalBefore;
     if (retryState.active && currentMove) return currentMove.evalBefore;
     if (currentMove) return currentMove.evalAfter;
     return { cp: 20, mate: null };
-  }, [currentMove, freeMode, liveLines, retryState.active]);
+  }, [bestMovePreview, currentMove, freeMode, liveLines, retryState.active]);
 
   const whiteBarPercent = useMemo(() => {
     const wp = winProbWhite(displayedEval);
@@ -565,27 +599,37 @@ export function MoveReviewScreen({
           }
         : null;
     }
+    if (bestMovePreview) {
+      return {
+        from: bestMovePreview.from,
+        to: bestMovePreview.to,
+        classification: 'best' as const,
+      };
+    }
     if (!currentMove) return null;
     return {
       from: currentMove.from,
       to: currentMove.to,
       classification: currentMove.classification,
     };
-  }, [currentMove, freeHistory, freeMode, pvPlayback, retryState]);
+  }, [bestMovePreview, currentMove, freeHistory, freeMode, pvPlayback, retryState]);
 
   // Classification badge on destination square (Layer 2)
   const badgeSquare = useMemo(() => {
     if (freeMode || pvPlayback.active || retryState.active || !currentMove) return null;
+    if (bestMovePreview) {
+      return {
+        square: bestMovePreview.to,
+        classification: 'best' as const,
+      };
+    }
     return {
       square: currentMove.to,
       classification: currentMove.classification,
     };
-  }, [currentMove, freeMode, pvPlayback.active, retryState.active]);
+  }, [bestMovePreview, currentMove, freeMode, pvPlayback.active, retryState.active]);
 
-  // Multi-color SVG arrows (Layer 3):
-  // - Green: Best engine move (automatically on mistakes/inaccuracies/misses/blunders, or when toggled via "Am besten", or top live line in Free Analysis)
-  // - Light Blue: Opponent's best immediate reply / threat
-  // - Yellow/Gold: Tactical follow-up line (e.g. PV move #3 / second live line)
+  // Multi-color SVG arrows (Layer 3)
   const boardArrows = useMemo<BoardArrow[]>(() => {
     const list: BoardArrow[] = [];
 
@@ -602,7 +646,6 @@ export function MoveReviewScreen({
     }
 
     if (pvPlayback.active) {
-      // Show green arrow for next PV move about to play if any
       const nextUci = pvPlayback.movesUci[pvPlayback.stepIndex];
       if (nextUci && nextUci.length >= 4) {
         list.push({ from: nextUci.slice(0, 2), to: nextUci.slice(2, 4), color: 'gold' });
@@ -623,14 +666,33 @@ export function MoveReviewScreen({
 
     if (!currentMove) return list;
 
+    // When "Am besten" preview is active, show green arrow for the played best move
+    // and light-blue arrow for the opponent's best reply to THAT move (pvLineUci[1]).
+    if (bestMovePreview) {
+      list.push({
+        from: bestMovePreview.from,
+        to: bestMovePreview.to,
+        color: 'green',
+      });
+      const pvReply = currentMove.pvLineUci[1];
+      if (pvReply && pvReply.length >= 4) {
+        list.push({
+          from: pvReply.slice(0, 2),
+          to: pvReply.slice(2, 4),
+          color: 'blue',
+        });
+      }
+      return list;
+    }
+
     const isSuboptimal = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(
       currentMove.classification
     );
     const hasDifferentBest =
       Boolean(currentMove.bestMoveUci) && currentMove.bestMoveUci !== currentMove.uci;
 
-    // Green Arrow: Best Engine Move
-    if (hasDifferentBest && (isSuboptimal || showBestArrow) && currentMove.bestMoveUci) {
+    // Green Arrow: Best Engine Move on suboptimal moves
+    if (hasDifferentBest && isSuboptimal && currentMove.bestMoveUci) {
       list.push({
         from: currentMove.bestMoveUci.slice(0, 2),
         to: currentMove.bestMoveUci.slice(2, 4),
@@ -651,22 +713,8 @@ export function MoveReviewScreen({
       });
     }
 
-    // Gold Arrow: Tactical follow-up / attack line when best move is shown and PV has depth >= 3
-    if (
-      showBestArrow &&
-      currentMove.pvLineUci.length >= 3 &&
-      currentMove.pvLineUci[2].length >= 4
-    ) {
-      const tac = currentMove.pvLineUci[2];
-      list.push({
-        from: tac.slice(0, 2),
-        to: tac.slice(2, 4),
-        color: 'gold',
-      });
-    }
-
     return list;
-  }, [currentMove, freeMode, liveLines, pvPlayback, retryState.active, showBestArrow]);
+  }, [bestMovePreview, currentMove, freeMode, liveLines, pvPlayback, retryState.active, showBestArrow]);
 
   // Captured pieces, material advantage & clocks for compact player bars
   const materialInfo = useMemo(() => getCapturedPiecesAndMaterial(displayedFen), [displayedFen]);
@@ -700,14 +748,14 @@ export function MoveReviewScreen({
     const advantage = side === 'w' ? materialInfo.materialDiff : -materialInfo.materialDiff;
 
     return (
-      <div className="flex h-7 shrink-0 items-center justify-between gap-2 bg-[#262421] px-2.5">
+      <div className="flex h-6 lg:h-7 shrink-0 items-center justify-between gap-2 bg-[#262421] px-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <PlayerAvatar username={username} avatarUrl={avatar} size="xs" />
-          <span className="truncate text-xs font-extrabold text-white max-w-[115px]">
+          <span className="truncate text-[11px] lg:text-xs font-extrabold text-white max-w-[115px] lg:max-w-[180px]">
             {username}
           </span>
           {rating && (
-            <span className="shrink-0 text-[11px] font-semibold text-[#9c9a97]">
+            <span className="shrink-0 text-[10.5px] lg:text-[11px] font-semibold text-[#9c9a97]">
               ({rating})
             </span>
           )}
@@ -719,7 +767,7 @@ export function MoveReviewScreen({
               ))}
             </span>
             {advantage > 0 && (
-              <span className="ml-1 shrink-0 text-[11px] font-extrabold text-[#d4d2cf]">
+              <span className="ml-1 shrink-0 text-[10.5px] font-extrabold text-[#d4d2cf]">
                 +{advantage}
               </span>
             )}
@@ -727,7 +775,7 @@ export function MoveReviewScreen({
         </div>
 
         {clock && (
-          <span className="shrink-0 rounded bg-[#1d1b19] px-2 py-0.5 font-mono text-[11px] font-bold text-[#e5e5e5] ring-1 ring-white/10">
+          <span className="shrink-0 rounded bg-[#1d1b19] px-1.5 py-0.5 font-mono text-[10.5px] lg:text-[11px] font-bold text-[#e5e5e5] ring-1 ring-white/10">
             {clock}
           </span>
         )}
@@ -735,7 +783,22 @@ export function MoveReviewScreen({
     );
   };
 
-  // Determine contextual Button 1 ("Nochmal" vs "Warum?")
+  // Group moves into pairs for the Desktop 2-column move table
+  const movePairs = useMemo(() => {
+    const pairs: Array<{ moveNumber: number; white?: AnalyzedMove; black?: AnalyzedMove }> = [];
+    for (const m of moves) {
+      let pair = pairs[pairs.length - 1];
+      if (!pair || pair.moveNumber !== m.moveNumber) {
+        pair = { moveNumber: m.moveNumber };
+        pairs.push(pair);
+      }
+      if (m.color === 'w') pair.white = m;
+      else pair.black = m;
+    }
+    return pairs;
+  }, [moves]);
+
+  // Determine contextual Button 1 ("Nochmal" vs "Details")
   const canRetryCurrent =
     !freeMode &&
     currentMove !== null &&
@@ -749,463 +812,739 @@ export function MoveReviewScreen({
 
   const canShowPv = !freeMode && currentMove !== null && currentMove.pvLineUci.length > 0;
 
-  return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#312e2b]">
-      {/* ZONE 1: Top Navigation Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 bg-[#262421] px-2 safe-top">
-        <button
-          type="button"
-          onClick={onBackToSummary}
-          aria-label="Zurück zur Übersicht"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-
-        <div className="flex items-center gap-2">
-          <h1 className="text-sm font-extrabold tracking-tight text-white">
-            {freeMode ? 'Freie Analyse' : 'Game Review'}
-          </h1>
-          {freeMode && (
-            <span className="rounded-full bg-[#81b64c]/25 px-2 py-0.5 text-[10px] font-extrabold text-[#b4e87e]">
-              Live
+  // Shared Coach Bubble inner content (compact on mobile, generous on desktop)
+  const renderCoachBubbleContent = (isDesktop: boolean) => {
+    if (freeMode) {
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-[#262421]">
+              Live-Stockfish (Tiefe {liveLines[0]?.depth ?? '…'})
             </span>
+            <div className="flex items-center gap-1">
+              {freeHistory.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setFreeHistory((prev) => prev.slice(0, -1))}
+                  className="inline-flex items-center gap-0.5 rounded bg-[#eceae6] px-1.5 py-0.5 text-[10px] font-bold text-[#262421] hover:bg-[#dfddd8]"
+                >
+                  <Undo2 className="h-3 w-3" /> Zurück
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={toggleFreeAnalysis}
+                className="inline-flex items-center gap-0.5 rounded bg-[#262421] px-1.5 py-0.5 text-[10px] font-bold text-white"
+              >
+                <X className="h-3 w-3" /> Beenden
+              </button>
+            </div>
+          </div>
+          {liveLines.length > 0 ? (
+            <div className="space-y-0.5">
+              {liveLines.slice(0, 2).map((line) => {
+                const sanList = uciLineToSan(activeFreeFen, line.pvUci.slice(0, 5)).sanDe;
+                return (
+                  <div key={line.multipv} className="flex items-center gap-1.5 text-[11px]">
+                    <span className="shrink-0 rounded bg-[#eceae6] px-1.5 py-0.2 font-black text-[#262421]">
+                      {formatEvalLabel(line.evalScore)}
+                    </span>
+                    <span className="truncate font-semibold text-[#45423e]">
+                      {sanList.join(' ')}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[11px] font-medium text-[#5c5955]">
+              Spiele beliebige Züge auf dem Brett — Stockfish rechnet live mit.
+            </p>
           )}
         </div>
+      );
+    }
 
-        <div className="flex items-center gap-0.5">
+    if (pvPlayback.active) {
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-[#45752a]">
+              Engine-Variante ({pvPlayback.stepIndex}/{pvPlayback.movesSanDe.length})
+            </span>
+            <button
+              type="button"
+              onClick={stopPvPlayback}
+              className="rounded-md bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-white"
+            >
+              Zurück zur Partie
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {pvPlayback.movesSanDe.map((san, idx) => (
+              <span
+                key={`${san}-${idx}`}
+                className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                  idx + 1 === pvPlayback.stepIndex
+                    ? 'bg-[#81b64c] text-white'
+                    : 'bg-[#eceae6] text-[#312e2b]'
+                }`}
+              >
+                {san}
+              </span>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (retryState.active && retryState.feedback) {
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`text-xs font-extrabold ${
+                retryState.feedback.status === 'good'
+                  ? 'text-[#45752a]'
+                  : retryState.feedback.status === 'tryAgain'
+                    ? 'text-[#c9591a]'
+                    : 'text-[#262421]'
+              }`}
+            >
+              {retryState.feedback.status === 'good'
+                ? 'Stark gefunden!'
+                : retryState.feedback.status === 'tryAgain'
+                  ? 'Noch nicht ganz'
+                  : 'Nochmal versuchen'}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setRetryState({
+                  active: false,
+                  fen: START_FEN,
+                  evaluating: false,
+                  feedback: null,
+                  lastAttemptMove: null,
+                })
+              }
+              className="rounded-md bg-[#eceae6] px-2 py-0.5 text-[10px] font-bold text-[#262421]"
+            >
+              Fertig
+            </button>
+          </div>
+          <p className="text-[11.5px] lg:text-xs font-semibold leading-snug text-[#3d3a36]">
+            {retryState.feedback.text}
+          </p>
+        </div>
+      );
+    }
+
+    if (bestMovePreview && currentMove) {
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <ClassificationBadge classification="best" size="sm" />
+              <span className="truncate text-[12.5px] lg:text-[13px] font-extrabold text-[#45752a]">
+                Stärkster Zug: {bestMovePreview.sanDe}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowBestArrow(false)}
+              className="shrink-0 rounded-md bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#3c3934]"
+            >
+              Mein Zug ({currentMove.sanDe})
+            </button>
+          </div>
+          {currentMove.pvLineSanDe.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {currentMove.pvLineSanDe.slice(0, 5).map((san, idx) => (
+                <span
+                  key={`${san}-${idx}`}
+                  className={`rounded px-1.5 py-0.2 text-[10.5px] font-bold ${
+                    idx === 0
+                      ? 'bg-[#81b64c]/25 text-[#355f1d]'
+                      : 'bg-[#eceae6] text-[#3d3a36]'
+                  }`}
+                >
+                  {san}
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] font-medium leading-snug text-[#54514c]">
+            Statt {currentMove.sanDe} ({formatEvalLabel(currentMove.evalAfter)}) hält{' '}
+            <strong className="text-[#262421]">{bestMovePreview.sanDe}</strong> die Bewertung bei{' '}
+            <strong className="text-[#45752a]">{formatEvalLabel(currentMove.evalBefore)}</strong>.
+          </p>
+        </div>
+      );
+    }
+
+    if (currentMove) {
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <ClassificationBadge classification={currentMove.classification} size="sm" />
+              <MiniPieceIcon piece={currentMove.piece} color={currentMove.color} />
+              <span className="truncate text-[12.5px] lg:text-[13.5px] font-extrabold leading-tight text-[#262421]">
+                {currentMove.headline}
+              </span>
+            </div>
+            <span className="shrink-0 rounded-md bg-[#eceae6] px-1.5 py-0.5 text-[11px] font-black text-[#312e2b]">
+              {formatEvalLabel(currentMove.evalAfter)}
+            </span>
+          </div>
+
+          {currentMove.classification === 'book' && currentMove.openingName ? (
+            <div className="rounded-lg bg-[#efeeec] px-2 py-1 text-[11px] leading-snug text-[#3d3a36]">
+              <div className="flex items-center gap-1 font-extrabold text-[#262421]">
+                <BookOpen className="h-3 w-3 shrink-0 text-[#a88865]" />
+                <span className="truncate">
+                  {currentMove.openingName}
+                  {currentMove.openingEco ? ` (${currentMove.openingEco})` : ''}
+                </span>
+              </div>
+              {openingStats && openingStats.gamesPlayed > 0 && (
+                <div className="text-[10px] font-semibold text-[#64615c]">
+                  {openingStats.gamesPlayed} Mal gespielt · {openingStats.winRate} % Gewinnquote
+                </div>
+              )}
+            </div>
+          ) : (
+            <p
+              className={`${
+                isDesktop ? '' : 'line-clamp-2'
+              } text-[11.5px] lg:text-[12.5px] font-medium leading-snug text-[#3d3a36]`}
+            >
+              {currentMove.ruleExplanation}
+            </p>
+          )}
+
+          <div className="flex items-center justify-between pt-0.5">
+            <button
+              type="button"
+              onClick={() => setExplainOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full bg-[#262421] px-2.5 py-0.5 text-[10.5px] font-bold text-white hover:bg-[#3c3934] active:scale-95"
+            >
+              <Sparkles className="h-3 w-3 text-[#81b64c]" />
+              Warum genau?
+            </button>
+            {currentMove.bestMoveSanDe &&
+              currentMove.bestMoveSanDe !== currentMove.sanDe &&
+              currentMove.classification !== 'book' && (
+                <button
+                  type="button"
+                  onClick={() => setShowBestArrow((v) => !v)}
+                  className="text-[10.5px] font-bold text-[#6e6b66] hover:text-[#262421]"
+                >
+                  Best: <strong className="text-[#45752a] underline decoration-[#81b64c]/60">{currentMove.bestMoveSanDe}</strong>
+                </button>
+              )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-1">
+        <div className="text-[13px] font-extrabold text-[#262421]">Ausgangsstellung</div>
+        <p className="text-[11.5px] font-medium text-[#45423e]">
+          Tippe auf „Nächste“, nutze die Pfeiltasten oder wische nach links, um Zug für Zug durch die Partie zu gehen.
+        </p>
+      </div>
+    );
+  };
+
+  // Shared Action Buttons (used in Mobile Footer and Desktop Right Panel Footer)
+  const renderActionButtons = (compact: boolean) => (
+    <div className="grid grid-cols-[1fr_1fr_1fr_1.45fr] gap-1.5">
+      {canRetryCurrent ? (
+        <button
+          type="button"
+          onClick={handleStartRetry}
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+            compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
+          } font-bold transition-colors ${
+            retryState.active
+              ? 'bg-[#e6912c] text-white border-b-3 border-[#9e5d13]'
+              : 'btn-chess-dark'
+          }`}
+        >
+          <RotateCcw className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
+          <span>Nochmal</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={!currentMove || freeMode}
+          onClick={() => setExplainOpen(true)}
+          className={`btn-chess-dark flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+            compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5 lg:h-4 lg:w-4 text-[#81b64c]" />
+          <span>Details</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        disabled={!canShowPv}
+        onClick={handleShowPvLine}
+        className={`flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+          compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
+        } font-bold transition-colors ${
+          pvPlayback.active
+            ? 'bg-[#5c8bb0] text-white border-b-3 border-[#395e7a]'
+            : 'btn-chess-dark'
+        }`}
+      >
+        {pvPlayback.active ? (
+          <StopIcon className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
+        ) : (
+          <Play className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
+        )}
+        <span>{pvPlayback.active ? 'Stopp' : 'Anzeigen'}</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={bestButtonDisabled}
+        onClick={() => {
+          stopPvPlayback();
+          setShowBestArrow((v) => !v);
+        }}
+        className={`flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+          compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
+        } font-bold transition-colors ${
+          showBestArrow && !bestButtonDisabled
+            ? 'bg-[#81b64c]/30 text-[#c7eb9b] ring-1 ring-[#81b64c] border-b-3 border-[#45752a]'
+            : 'btn-chess-dark'
+        }`}
+      >
+        <Star className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
+        <span>Am besten</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          if (freeMode) {
+            toggleFreeAnalysis();
+            return;
+          }
+          if (currentPly >= totalPlies) {
+            onBackToSummary();
+          } else {
+            navigateToPly(currentPly + 1);
+          }
+        }}
+        className={`btn-chess-primary flex items-center justify-center gap-1 rounded-xl px-3 ${
+          compact ? 'py-1.5 text-[13px]' : 'py-2 text-sm'
+        }`}
+      >
+        <span>
+          {freeMode ? 'Zur Partie' : currentPly >= totalPlies ? 'Übersicht' : 'Nächste'}
+        </span>
+        {!freeMode && currentPly < totalPlies && <ChevronRight className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#312e2b]">
+      {/* TOP NAVIGATION BAR */}
+      <header className="shrink-0 border-b border-white/10 bg-[#262421] safe-top">
+        <div className="mx-auto flex h-10 lg:h-11 max-w-[1240px] items-center justify-between px-2 lg:px-4">
           <button
             type="button"
-            onClick={toggleFreeAnalysis}
-            title={freeMode ? 'Freie Analyse beenden' : 'Freie Analyse (Live-Stockfish)'}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg active:scale-95 ${
-              freeMode
-                ? 'bg-[#81b64c] text-white'
-                : 'text-[#bababa] hover:bg-white/10 hover:text-white'
-            }`}
+            onClick={onBackToSummary}
+            aria-label="Zurück zur Übersicht"
+            className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
           >
-            <Search className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 lg:h-5 lg:w-5" />
           </button>
-          <button
-            type="button"
-            onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}
-            title="Brett drehen"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
-          >
-            <ArrowUpDown className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Einstellungen"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            <h1 className="text-[13px] lg:text-sm font-extrabold tracking-tight text-white">
+              {freeMode ? 'Freie Analyse' : 'Game Review'}
+            </h1>
+            {freeMode && (
+              <span className="rounded-full bg-[#81b64c]/25 px-2 py-0.5 text-[10px] font-extrabold text-[#b4e87e]">
+                Live
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={toggleFreeAnalysis}
+              title={freeMode ? 'Freie Analyse beenden' : 'Freie Analyse (Live-Stockfish)'}
+              className={`flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg active:scale-95 ${
+                freeMode
+                  ? 'bg-[#81b64c] text-white'
+                  : 'text-[#bababa] hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}
+              title="Brett drehen"
+              className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+            >
+              <ArrowUpDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Einstellungen"
+              className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* ZONE 2: Horizontal Evaluation Bar */}
-      <div className="shrink-0 px-2.5 pt-1.5 pb-1">
-        <div className="relative flex h-5 w-full overflow-hidden rounded-md bg-[#403d39] ring-1 ring-black/40">
-          <div
-            style={{ width: `${whiteBarPercent}%` }}
-            className="h-full bg-[#f0f0ee] transition-[width] duration-300 ease-out"
-          />
-          {/* Eval Label inside bar */}
-          <span
-            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-[11px] font-black leading-none tracking-tight ${
-              whiteAdvantage
-                ? 'left-2 text-[#262421]'
-                : 'right-2 text-white'
-            }`}
-          >
-            {evalLabel}
-          </span>
+      {/* =====================================================================
+          MOBILE & TABLET LAYOUT (< lg): Compact 100dvh vertical stack
+         ===================================================================== */}
+      <div className="flex flex-1 min-h-0 flex-col lg:hidden mx-auto w-full max-w-[520px]">
+        {/* Mobile Horizontal Evaluation Bar */}
+        <div className="shrink-0 px-2 pt-1 pb-1">
+          <div className="relative flex h-4 w-full overflow-hidden rounded bg-[#403d39] ring-1 ring-black/40">
+            <div
+              style={{ width: `${whiteBarPercent}%` }}
+              className="h-full bg-[#f0f0ee] transition-[width] duration-300 ease-out"
+            />
+            <span
+              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-[10px] font-black leading-none tracking-tight ${
+                whiteAdvantage ? 'left-1.5 text-[#262421]' : 'right-1.5 text-white'
+              }`}
+            >
+              {evalLabel}
+            </span>
+          </div>
         </div>
+
+        {/* Mobile Coach Avatar + Fixed-Height Speech Bubble */}
+        <section className="flex h-[96px] shrink-0 items-start gap-2 px-2 pb-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/coach.svg"
+            alt="Coach"
+            className="mt-0.5 h-10 w-10 shrink-0 rounded-lg shadow ring-1 ring-white/15"
+          />
+          <div className="coach-bubble relative flex h-full flex-1 flex-col rounded-xl bg-white px-2.5 py-1.5 text-[#262421] shadow-md min-w-0">
+            <div className="no-scrollbar h-full overflow-y-auto">
+              {renderCoachBubbleContent(false)}
+            </div>
+          </div>
+        </section>
+
+        {/* Mobile Chessboard + Slim Player Bars */}
+        <section
+          style={{ containerType: 'size' }}
+          className="flex flex-1 min-h-0 w-full flex-col items-center justify-center overflow-hidden"
+        >
+          <div
+            style={{
+              width: settings.show_player_bars
+                ? 'min(100cqw, calc(100cqh - 48px))'
+                : 'min(100cqw, 100cqh)',
+            }}
+            className="flex flex-col"
+          >
+            {settings.show_player_bars && renderPlayerBar(topColor)}
+
+            <ChessBoard
+              fen={displayedFen}
+              orientation={orientation}
+              highlightMove={highlightMove}
+              badgeSquare={badgeSquare}
+              arrows={boardArrows}
+              interactive={freeMode || (retryState.active && !retryState.evaluating)}
+              allowedColor={retryState.active && currentMove ? currentMove.color : null}
+              onUserMove={(from, to, promo) => void handleInteractiveMove(from, to, promo)}
+              onSwipeNext={() => navigateToPly(currentPly + 1)}
+              onSwipePrev={() => navigateToPly(currentPly - 1)}
+            />
+
+            {settings.show_player_bars && renderPlayerBar(bottomColor)}
+          </div>
+        </section>
+
+        {/* Mobile Horizontal Move Strip */}
+        <nav
+          aria-label="Zugliste"
+          className="flex h-9 shrink-0 items-center border-t border-white/10 bg-[#262421] px-1"
+        >
+          <button
+            type="button"
+            onClick={() => navigateToPly(currentPly - 1)}
+            disabled={currentPly <= 0 || freeMode}
+            aria-label="Vorheriger Zug"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white disabled:opacity-30"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto px-1">
+            {moves.map((m) => {
+              const isActive = !freeMode && currentPly === m.ply;
+              const meta = CLASSIFICATION_MAP[m.classification];
+              const showDot = ['brilliant', 'great', 'mistake', 'miss', 'blunder', 'inaccuracy', 'book'].includes(
+                m.classification
+              );
+
+              return (
+                <button
+                  key={m.ply}
+                  ref={isActive ? activeMoveBtnRef : null}
+                  type="button"
+                  onClick={() => {
+                    if (freeMode) toggleFreeAnalysis();
+                    navigateToPly(m.ply);
+                  }}
+                  className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-bold transition-colors ${
+                    isActive
+                      ? 'bg-[#4b4742] text-white ring-1 ring-white/25'
+                      : 'text-[#bababa] hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  {m.color === 'w' && (
+                    <span className="text-[10px] font-semibold text-[#8b8987]">
+                      {m.moveNumber}.
+                    </span>
+                  )}
+                  <span>{m.sanDe}</span>
+                  {showDot && (
+                    <span
+                      style={{ backgroundColor: meta.color }}
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigateToPly(currentPly + 1)}
+            disabled={currentPly >= totalPlies || freeMode}
+            aria-label="Nächster Zug"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white disabled:opacity-30"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </nav>
+
+        {/* Mobile Bottom Action Bar */}
+        <footer className="shrink-0 border-t border-white/10 bg-[#262421] px-2 pt-1.5 safe-bottom">
+          {renderActionButtons(true)}
+        </footer>
       </div>
 
-      {/* ZONE 3: Coach Avatar + White Speech Bubble */}
-      <section className="flex shrink-0 items-start gap-2.5 px-2.5 pb-1.5 min-h-[82px]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/coach.svg"
-          alt="Coach"
-          className="mt-0.5 h-12 w-12 shrink-0 rounded-xl shadow ring-1 ring-white/15"
-        />
+      {/* =====================================================================
+          PC / DESKTOP LAYOUT (>= lg): True 2-Column Chess.com Review Layout
+         ===================================================================== */}
+      <div className="hidden lg:grid lg:grid-cols-[1fr_390px] xl:grid-cols-[1fr_430px] flex-1 min-h-0 mx-auto w-full max-w-[1240px] gap-5 px-5 py-3.5 overflow-hidden">
+        {/* LEFT COLUMN: Vertical Eval Bar + Large Square Board + Player Bars */}
+        <section
+          style={{ containerType: 'size' }}
+          className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden"
+        >
+          <div className="flex items-stretch gap-2.5">
+            {/* Vertical Eval Bar */}
+            <div
+              style={{
+                height: settings.show_player_bars
+                  ? 'calc(min(calc(100cqw - 38px), calc(100cqh - 56px)) + 56px)'
+                  : 'min(calc(100cqw - 38px), 100cqh)',
+              }}
+              className="relative flex w-6 shrink-0 flex-col overflow-hidden rounded-md bg-[#403d39] ring-1 ring-black/40"
+            >
+              <div
+                style={{
+                  height:
+                    orientation === 'white'
+                      ? `${100 - whiteBarPercent}%`
+                      : `${whiteBarPercent}%`,
+                }}
+                className={`w-full transition-[height] duration-300 ease-out ${
+                  orientation === 'white' ? 'bg-[#403d39]' : 'bg-[#f0f0ee]'
+                }`}
+              />
+              <div
+                className={`flex-1 w-full ${
+                  orientation === 'white' ? 'bg-[#f0f0ee]' : 'bg-[#403d39]'
+                }`}
+              />
+              <span
+                className={`pointer-events-none absolute left-1/2 -translate-x-1/2 text-[9px] font-black leading-none tracking-tight ${
+                  (orientation === 'white' && whiteAdvantage) ||
+                  (orientation === 'black' && !whiteAdvantage)
+                    ? `bottom-1.5 ${whiteAdvantage ? 'text-[#262421]' : 'text-white'}`
+                    : `top-1.5 ${whiteAdvantage ? 'text-[#262421]' : 'text-white'}`
+                }`}
+              >
+                {evalLabel}
+              </span>
+            </div>
 
-        <div className="coach-bubble relative flex-1 rounded-xl bg-white px-3 py-2 text-[#262421] shadow-md min-w-0">
-          {/* Case A: Free Analysis Mode */}
-          {freeMode ? (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#262421]">
-                  Live-Stockfish (Tiefe {liveLines[0]?.depth ?? '…'})
-                </span>
-                <div className="flex items-center gap-1">
-                  {freeHistory.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setFreeHistory((prev) => prev.slice(0, -1))}
-                      className="inline-flex items-center gap-0.5 rounded bg-[#eceae6] px-1.5 py-0.5 text-[10px] font-bold text-[#262421] hover:bg-[#dfddd8]"
-                    >
-                      <Undo2 className="h-3 w-3" /> Zurück
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={toggleFreeAnalysis}
-                    className="inline-flex items-center gap-0.5 rounded bg-[#262421] px-1.5 py-0.5 text-[10px] font-bold text-white"
-                  >
-                    <X className="h-3 w-3" /> Beenden
-                  </button>
+            {/* Board + Player Bars */}
+            <div
+              style={{
+                width: settings.show_player_bars
+                  ? 'min(calc(100cqw - 38px), calc(100cqh - 56px))'
+                  : 'min(calc(100cqw - 38px), 100cqh)',
+              }}
+              className="flex flex-col overflow-hidden rounded-lg shadow-2xl ring-1 ring-black/40"
+            >
+              {settings.show_player_bars && renderPlayerBar(topColor)}
+
+              <ChessBoard
+                fen={displayedFen}
+                orientation={orientation}
+                highlightMove={highlightMove}
+                badgeSquare={badgeSquare}
+                arrows={boardArrows}
+                interactive={freeMode || (retryState.active && !retryState.evaluating)}
+                allowedColor={retryState.active && currentMove ? currentMove.color : null}
+                onUserMove={(from, to, promo) => void handleInteractiveMove(from, to, promo)}
+                onSwipeNext={() => navigateToPly(currentPly + 1)}
+                onSwipePrev={() => navigateToPly(currentPly - 1)}
+              />
+
+              {settings.show_player_bars && renderPlayerBar(bottomColor)}
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: Coach Card + 2-Column Scrollable Move Table + Controls */}
+        <aside className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-[#262421] ring-1 ring-white/10 shadow-xl">
+          {/* Desktop Coach Section */}
+          <div className="shrink-0 border-b border-white/10 p-3.5">
+            <div className="flex items-start gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/coach.svg"
+                alt="Coach"
+                className="mt-0.5 h-12 w-12 shrink-0 rounded-xl shadow ring-1 ring-white/15"
+              />
+              <div className="coach-bubble relative min-h-[108px] max-h-[168px] flex-1 rounded-xl bg-white px-3 py-2.5 text-[#262421] shadow-md min-w-0">
+                <div className="no-scrollbar max-h-[146px] overflow-y-auto">
+                  {renderCoachBubbleContent(true)}
                 </div>
               </div>
-              {liveLines.length > 0 ? (
-                <div className="space-y-0.5">
-                  {liveLines.slice(0, 2).map((line) => {
-                    const sanList = uciLineToSan(activeFreeFen, line.pvUci.slice(0, 5)).sanDe;
+            </div>
+          </div>
+
+          {/* Desktop 2-Column Move Table */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
+            <div className="space-y-0.5">
+              {movePairs.map((pair) => (
+                <div
+                  key={pair.moveNumber}
+                  className="grid grid-cols-[34px_1fr_1fr] items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs odd:bg-white/[0.02]"
+                >
+                  <span className="font-mono text-[11px] font-semibold text-[#8b8987]">
+                    {pair.moveNumber}.
+                  </span>
+
+                  {[pair.white, pair.black].map((m, sideIdx) => {
+                    if (!m) return <div key={sideIdx} />;
+                    const isActive = !freeMode && currentPly === m.ply;
+                    const meta = CLASSIFICATION_MAP[m.classification];
+                    const showDot = ['brilliant', 'great', 'mistake', 'miss', 'blunder', 'inaccuracy', 'book'].includes(
+                      m.classification
+                    );
                     return (
-                      <div key={line.multipv} className="flex items-center gap-1.5 text-[11px]">
-                        <span className="shrink-0 rounded bg-[#eceae6] px-1.5 py-0.2 font-black text-[#262421]">
-                          {formatEvalLabel(line.evalScore)}
-                        </span>
-                        <span className="truncate font-semibold text-[#45423e]">
-                          {sanList.join(' ')}
-                        </span>
-                      </div>
+                      <button
+                        key={m.ply}
+                        type="button"
+                        onClick={() => {
+                          if (freeMode) toggleFreeAnalysis();
+                          navigateToPly(m.ply);
+                        }}
+                        className={`flex items-center justify-between gap-1 rounded-md px-2 py-1 text-left font-bold transition-colors ${
+                          isActive
+                            ? 'bg-[#4b4742] text-white ring-1 ring-white/25'
+                            : 'text-[#d4d2cf] hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate">{m.sanDe}</span>
+                        {showDot && (
+                          <span
+                            style={{ backgroundColor: meta.color }}
+                            title={meta.label}
+                            className="h-2 w-2 shrink-0 rounded-full"
+                          />
+                        )}
+                      </button>
                     );
                   })}
                 </div>
-              ) : (
-                <p className="text-[11px] font-medium text-[#5c5955]">
-                  Spiele beliebige Züge auf dem Brett — Stockfish rechnet live mit.
-                </p>
-              )}
+              ))}
             </div>
-          ) : pvPlayback.active ? (
-            /* Case B: Animated PV Playback ("Anzeigen") */
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#45752a]">
-                  Engine-Variante ({pvPlayback.stepIndex}/{pvPlayback.movesSanDe.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={stopPvPlayback}
-                  className="rounded-md bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-white"
-                >
-                  Zurück zur Partie
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {pvPlayback.movesSanDe.map((san, idx) => (
-                  <span
-                    key={`${san}-${idx}`}
-                    className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                      idx + 1 === pvPlayback.stepIndex
-                        ? 'bg-[#81b64c] text-white'
-                        : 'bg-[#eceae6] text-[#312e2b]'
-                    }`}
-                  >
-                    {san}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : retryState.active && retryState.feedback ? (
-            /* Case C: Interactive "Nochmal" Retry Mode */
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`text-xs font-extrabold ${
-                    retryState.feedback.status === 'good'
-                      ? 'text-[#45752a]'
-                      : retryState.feedback.status === 'tryAgain'
-                        ? 'text-[#c9591a]'
-                        : 'text-[#262421]'
-                  }`}
-                >
-                  {retryState.feedback.status === 'good'
-                    ? 'Stark gefunden!'
-                    : retryState.feedback.status === 'tryAgain'
-                      ? 'Noch nicht ganz'
-                      : 'Nochmal versuchen'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRetryState({
-                      active: false,
-                      fen: START_FEN,
-                      evaluating: false,
-                      feedback: null,
-                      lastAttemptMove: null,
-                    })
-                  }
-                  className="rounded-md bg-[#eceae6] px-2 py-0.5 text-[10px] font-bold text-[#262421]"
-                >
-                  Fertig
-                </button>
-              </div>
-              <p className="text-[12px] font-semibold leading-snug text-[#3d3a36]">
-                {retryState.feedback.text}
-              </p>
-            </div>
-          ) : currentMove ? (
-            /* Case D: Standard Move Review Bubble */
-            <div className="space-y-1">
-              {/* Header row: badge + piece icon + move headline + light-grey eval pill */}
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <ClassificationBadge classification={currentMove.classification} size="sm" />
-                  <MiniPieceIcon piece={currentMove.piece} color={currentMove.color} />
-                  <span className="truncate text-[13px] font-extrabold leading-tight text-[#262421]">
-                    {currentMove.headline}
-                  </span>
-                </div>
-                <span className="shrink-0 rounded-md bg-[#eceae6] px-1.5 py-0.5 text-[11px] font-black text-[#312e2b]">
-                  {formatEvalLabel(currentMove.evalAfter)}
-                </span>
-              </div>
+          </div>
 
-              {/* Special Case: Book Move embedded opening + personal winrate box */}
-              {currentMove.classification === 'book' && currentMove.openingName ? (
-                <div className="rounded-lg bg-[#efeeec] px-2 py-1 text-[11px] leading-snug text-[#3d3a36]">
-                  <div className="flex items-center gap-1 font-extrabold text-[#262421]">
-                    <BookOpen className="h-3 w-3 shrink-0 text-[#a88865]" />
-                    <span className="truncate">
-                      {currentMove.openingName}
-                      {currentMove.openingEco ? ` (${currentMove.openingEco})` : ''}
-                    </span>
-                  </div>
-                  {openingStats && openingStats.gamesPlayed > 0 && (
-                    <div className="text-[10px] font-semibold text-[#64615c]">
-                      {openingStats.gamesPlayed} Mal gespielt. {openingStats.winRate} % Gewinnquote.
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="line-clamp-2 text-[11.5px] font-medium leading-snug text-[#3d3a36]">
-                  {currentMove.ruleExplanation}
-                </p>
-              )}
-
-              {/* Compact "Warum genau?" AI Trigger */}
-              <div className="flex items-center justify-between pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => setExplainOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#262421] px-2.5 py-0.5 text-[10.5px] font-bold text-white hover:bg-[#3c3934] active:scale-95"
-                >
-                  <Sparkles className="h-3 w-3 text-[#81b64c]" />
-                  Warum genau?
-                </button>
-                {currentMove.bestMoveSanDe &&
-                  currentMove.bestMoveSanDe !== currentMove.sanDe &&
-                  currentMove.classification !== 'book' && (
-                    <span className="text-[10px] font-bold text-[#6e6b66]">
-                      Best: <strong className="text-[#45752a]">{currentMove.bestMoveSanDe}</strong>
-                    </span>
-                  )}
-              </div>
-            </div>
-          ) : (
-            /* Start Position (Ply 0) */
-            <div className="space-y-1">
-              <div className="text-[13px] font-extrabold text-[#262421]">Ausgangsstellung</div>
-              <p className="text-[11.5px] font-medium text-[#45423e]">
-                Tippe auf „Nächste“ oder wische nach links, um Zug für Zug durch die Partie zu gehen.
-              </p>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* ZONE 4: Chessboard (Full Width, Aspect Square) + Toggleable Compact Player Bars */}
-      <section
-        style={{ containerType: 'size' }}
-        className="flex flex-1 min-h-0 w-full flex-col items-center justify-center overflow-hidden"
-      >
-        <div
-          style={{
-            width: settings.show_player_bars
-              ? 'min(100cqw, calc(100cqh - 56px))'
-              : 'min(100cqw, 100cqh)',
-          }}
-          className="flex flex-col"
-        >
-          {settings.show_player_bars && renderPlayerBar(topColor)}
-
-          <ChessBoard
-            fen={displayedFen}
-            orientation={orientation}
-            highlightMove={highlightMove}
-            badgeSquare={badgeSquare}
-            arrows={boardArrows}
-            interactive={freeMode || (retryState.active && !retryState.evaluating)}
-            allowedColor={retryState.active && currentMove ? currentMove.color : null}
-            onUserMove={(from, to, promo) => void handleInteractiveMove(from, to, promo)}
-            onSwipeNext={() => navigateToPly(currentPly + 1)}
-            onSwipePrev={() => navigateToPly(currentPly - 1)}
-          />
-
-          {settings.show_player_bars && renderPlayerBar(bottomColor)}
-        </div>
-      </section>
-
-      {/* ZONE 5: Horizontal Move Strip */}
-      <nav
-        aria-label="Zugliste"
-        className="flex h-10 shrink-0 items-center border-t border-white/10 bg-[#262421] px-1"
-      >
-        <button
-          type="button"
-          onClick={() => navigateToPly(currentPly - 1)}
-          disabled={currentPly <= 0 || freeMode}
-          aria-label="Vorheriger Zug"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white disabled:opacity-30"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-
-        <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto px-1">
-          {moves.map((m) => {
-            const isActive = !freeMode && currentPly === m.ply;
-            const meta = CLASSIFICATION_MAP[m.classification];
-            const showDot = ['brilliant', 'great', 'mistake', 'miss', 'blunder', 'inaccuracy', 'book'].includes(
-              m.classification
-            );
-
-            return (
+          {/* Desktop Bottom Navigation & Action Controls */}
+          <div className="shrink-0 border-t border-white/10 bg-[#211f1c] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <button
-                key={m.ply}
-                ref={isActive ? activeMoveBtnRef : null}
                 type="button"
-                onClick={() => {
-                  if (freeMode) toggleFreeAnalysis();
-                  navigateToPly(m.ply);
-                }}
-                className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold transition-colors ${
-                  isActive
-                    ? 'bg-[#4b4742] text-white ring-1 ring-white/25'
-                    : 'text-[#bababa] hover:bg-white/5 hover:text-white'
-                }`}
+                onClick={() => navigateToPly(0)}
+                disabled={currentPly <= 0 || freeMode}
+                className="rounded-lg bg-[#312e2b] px-2.5 py-1 text-[11px] font-bold text-[#bababa] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
               >
-                {m.color === 'w' && (
-                  <span className="text-[10px] font-semibold text-[#8b8987]">
-                    {m.moveNumber}.
-                  </span>
-                )}
-                <span>{m.sanDe}</span>
-                {showDot && (
-                  <span
-                    style={{ backgroundColor: meta.color }}
-                    className="h-2 w-2 shrink-0 rounded-full"
-                  />
-                )}
+                Start
               </button>
-            );
-          })}
-        </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => navigateToPly(currentPly - 1)}
+                  disabled={currentPly <= 0 || freeMode}
+                  aria-label="Vorheriger Zug"
+                  className="flex h-8 w-10 items-center justify-center rounded-lg bg-[#312e2b] text-[#d4d2cf] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="min-w-[60px] text-center font-mono text-[11px] font-bold text-[#9c9a97]">
+                  {currentPly}/{totalPlies}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateToPly(currentPly + 1)}
+                  disabled={currentPly >= totalPlies || freeMode}
+                  aria-label="Nächster Zug"
+                  className="flex h-8 w-10 items-center justify-center rounded-lg bg-[#312e2b] text-[#d4d2cf] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateToPly(totalPlies)}
+                disabled={currentPly >= totalPlies || freeMode}
+                className="rounded-lg bg-[#312e2b] px-2.5 py-1 text-[11px] font-bold text-[#bababa] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+              >
+                Ende
+              </button>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => navigateToPly(currentPly + 1)}
-          disabled={currentPly >= totalPlies || freeMode}
-          aria-label="Nächster Zug"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white disabled:opacity-30"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-      </nav>
-
-      {/* ZONE 6: Contextual Bottom Action Bar (4 Elements, Safe-Area-aware) */}
-      <footer className="shrink-0 border-t border-white/10 bg-[#262421] px-2 pt-2 safe-bottom">
-        <div className="grid grid-cols-[1fr_1fr_1fr_1.45fr] gap-1.5">
-          {/* Button 1: Contextual ("Nochmal" on Mistakes/Miss/Blunder, else "Details/Warum?") */}
-          {canRetryCurrent ? (
-            <button
-              type="button"
-              onClick={handleStartRetry}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-bold transition-colors ${
-                retryState.active
-                  ? 'bg-[#e6912c] text-white border-b-3 border-[#9e5d13]'
-                  : 'btn-chess-dark'
-              }`}
-            >
-              <RotateCcw className="h-4 w-4" />
-              <span>Nochmal</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!currentMove || freeMode}
-              onClick={() => setExplainOpen(true)}
-              className="btn-chess-dark flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px]"
-            >
-              <Sparkles className="h-4 w-4 text-[#81b64c]" />
-              <span>Details</span>
-            </button>
-          )}
-
-          {/* Button 2: "Anzeigen" (Animated Stockfish PV Line playback) */}
-          <button
-            type="button"
-            disabled={!canShowPv}
-            onClick={handleShowPvLine}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-bold transition-colors ${
-              pvPlayback.active
-                ? 'bg-[#5c8bb0] text-white border-b-3 border-[#395e7a]'
-                : 'btn-chess-dark'
-            }`}
-          >
-            {pvPlayback.active ? (
-              <StopIcon className="h-4 w-4" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )}
-            <span>{pvPlayback.active ? 'Stopp' : 'Anzeigen'}</span>
-          </button>
-
-          {/* Button 3: "Am besten" (Toggle green best-move engine arrow) */}
-          <button
-            type="button"
-            disabled={bestButtonDisabled}
-            onClick={() => setShowBestArrow((v) => !v)}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-bold transition-colors ${
-              showBestArrow && !bestButtonDisabled
-                ? 'bg-[#81b64c]/30 text-[#c7eb9b] ring-1 ring-[#81b64c] border-b-3 border-[#45752a]'
-                : 'btn-chess-dark'
-            }`}
-          >
-            <Star className="h-4 w-4" />
-            <span>Am besten</span>
-          </button>
-
-          {/* Button 4: Primary CTA "Nächste" (wide 3D green button) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (freeMode) {
-                toggleFreeAnalysis();
-                return;
-              }
-              if (currentPly >= totalPlies) {
-                onBackToSummary();
-              } else {
-                navigateToPly(currentPly + 1);
-              }
-            }}
-            className="btn-chess-primary flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-sm"
-          >
-            <span>
-              {freeMode ? 'Zur Partie' : currentPly >= totalPlies ? 'Übersicht' : 'Nächste'}
-            </span>
-            {!freeMode && currentPly < totalPlies && <ChevronRight className="h-4 w-4" />}
-          </button>
-        </div>
-      </footer>
+            {renderActionButtons(false)}
+          </div>
+        </aside>
+      </div>
 
       {/* On-Demand AI Explanation Sheet ("Warum genau?") */}
       <ExplainDrawer

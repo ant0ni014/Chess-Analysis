@@ -1,12 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Volume2, VolumeX, Radio, Cpu, User, Rows3, Database, Lock } from 'lucide-react';
+import { X, Volume2, VolumeX, Radio, Cpu, User, Rows3, Database, Lock, Trash2 } from 'lucide-react';
 import {
   ANALYSIS_PRESETS,
   type AnalysisPreset,
   type UserSettings,
 } from '@/types/chess';
+import {
+  clearClientAnalysesCache,
+  formatBytes,
+  getClientStorageStats,
+  saveClientSettings,
+  type StorageStats,
+} from '@/lib/client-store';
 
 interface SettingsModalProps {
   open: boolean;
@@ -15,6 +22,7 @@ interface SettingsModalProps {
   storageMode: 'supabase' | 'local';
   pinEnabled?: boolean;
   onSaved: (updated: UserSettings, usernameChanged: boolean) => void;
+  onCacheCleared?: () => void;
 }
 
 export function SettingsModal({
@@ -24,6 +32,7 @@ export function SettingsModal({
   storageMode,
   pinEnabled = false,
   onSaved,
+  onCacheCleared,
 }: SettingsModalProps) {
   const [username, setUsername] = useState(settings.chess_username);
   const [preset, setPreset] = useState<AnalysisPreset>(settings.analysis_preset);
@@ -31,6 +40,8 @@ export function SettingsModal({
   const [soundEnabled, setSoundEnabled] = useState(settings.sound_enabled);
   const [showPlayerBars, setShowPlayerBars] = useState(settings.show_player_bars);
   const [saving, setSaving] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,6 +52,7 @@ export function SettingsModal({
       setSoundEnabled(settings.sound_enabled);
       setShowPlayerBars(settings.show_player_bars);
       setError(null);
+      void getClientStorageStats().then(setStorageStats);
     }
   }, [open, settings]);
 
@@ -56,30 +68,49 @@ export function SettingsModal({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch('/api/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chess_username: cleanUser,
-          analysis_preset: preset,
-          auto_poll: autoPoll,
-          sound_enabled: soundEnabled,
-          show_player_bars: showPlayerBars,
-        }),
-      });
-      const data = (await res.json()) as { settings?: UserSettings; error?: string };
-      if (!res.ok || !data.settings) {
-        throw new Error(data.error || 'Speichern fehlgeschlagen.');
+      const patch = {
+        chess_username: cleanUser,
+        analysis_preset: preset,
+        auto_poll: autoPoll,
+        sound_enabled: soundEnabled,
+        show_player_bars: showPlayerBars,
+      };
+
+      const savedLocal = await saveClientSettings(patch);
+      let finalSettings = savedLocal;
+
+      if (storageMode === 'supabase') {
+        const res = await fetch('/api/settings', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        const data = (await res.json()) as { settings?: UserSettings; error?: string };
+        if (res.ok && data.settings) {
+          finalSettings = data.settings;
+        }
       }
 
       const usernameChanged =
         cleanUser.toLowerCase() !== settings.chess_username.toLowerCase();
-      onSaved(data.settings, usernameChanged);
+      onSaved(finalSettings, usernameChanged);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Speichern.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleClearCache() {
+    setClearingCache(true);
+    try {
+      await clearClientAnalysesCache();
+      const updated = await getClientStorageStats();
+      setStorageStats(updated);
+      onCacheCleared?.();
+    } finally {
+      setClearingCache(false);
     }
   }
 
@@ -191,19 +222,42 @@ export function SettingsModal({
             />
           </div>
 
-          {/* System Status Info */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9c9a97]">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#211f1c] px-2.5 py-1 ring-1 ring-white/10">
-              <Database className="h-3 w-3 text-[#81b64c]" />
-              Speicher:{' '}
-              <strong className="text-white">
-                {storageMode === 'supabase' ? 'Supabase Cloud' : 'Lokal-Fallback (.data)'}
-              </strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#211f1c] px-2.5 py-1 ring-1 ring-white/10">
-              <Lock className="h-3 w-3 text-[#81b64c]" />
-              PIN-Gate: <strong className="text-white">{pinEnabled ? 'Aktiv' : 'Aus'}</strong>
-            </span>
+          {/* System Status & Browser Storage */}
+          <div className="rounded-xl bg-[#211f1c] p-3 ring-1 ring-white/5 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9c9a97]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#262421] px-2.5 py-1 ring-1 ring-white/10">
+                <Database className="h-3 w-3 text-[#81b64c]" />
+                Speicher:{' '}
+                <strong className="text-white">
+                  {storageMode === 'supabase' ? 'Supabase Cloud' : 'Browser (IndexedDB)'}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#262421] px-2.5 py-1 ring-1 ring-white/10">
+                <Lock className="h-3 w-3 text-[#81b64c]" />
+                PIN: <strong className="text-white">{pinEnabled ? 'Aktiv' : 'Aus'}</strong>
+              </span>
+            </div>
+
+            {storageStats && (
+              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-[#bababa]">
+                <span>
+                  Lokal gespeichert: <strong className="text-white">{storageStats.gamesCount}</strong> Partien ·{' '}
+                  <strong className="text-white">{storageStats.analysesCount}</strong> Analysen (
+                  <strong className="text-[#81b64c]">{formatBytes(storageStats.approxBytes)}</strong>)
+                </span>
+                {storageStats.analysesCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearingCache}
+                    onClick={() => void handleClearCache()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#312e2b] px-2 py-1 text-[10px] font-bold text-[#ff9b90] hover:bg-[#ca3431]/25 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    {clearingCache ? 'Leert…' : 'Cache leeren'}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {error && (

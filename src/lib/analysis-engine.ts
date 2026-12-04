@@ -73,16 +73,20 @@ export function winProbForColor(score: EvalScore, color: 'w' | 'b'): number {
 }
 
 /**
- * CAPS-style per-move accuracy from Win-Probability loss `delta`.
+ * CAPS2-calibrated per-move accuracy from Win-Probability loss `delta`.
+ * Penalizes mistakes & blunders more realistically like Chess.com CAPS2.
  */
 export function calculateMoveAccuracy(winProbBefore: number, winProbAfter: number): number {
   const delta = Math.max(0, winProbBefore - winProbAfter);
-  const raw = 103.1668 * Math.exp(-0.04354 * delta) - 3.1669;
+  if (delta <= 0.3) return 100;
+  const raw = 103.1668 * Math.exp(-0.052 * delta) - 3.1669;
   return Math.max(0, Math.min(100, raw));
 }
 
 /**
- * Volatility-weighted player accuracy across all moves of one side.
+ * Chess.com CAPS2-style player accuracy combining:
+ * 1) Harmonic mean (strongly reflects blunders/mistakes, just like CAPS2/Lichess)
+ * 2) Volatility-weighted mean (weights critical turning points higher)
  */
 export function calculatePlayerAccuracy(moves: AnalyzedMove[], color: 'w' | 'b'): number {
   const sideMoves = moves.filter((m) => m.color === color);
@@ -90,29 +94,44 @@ export function calculatePlayerAccuracy(moves: AnalyzedMove[], color: 'w' | 'b')
 
   let weightedSum = 0;
   let totalWeight = 0;
+  let harmonicDenom = 0;
+  let harmonicCount = 0;
 
   for (let i = 0; i < sideMoves.length; i++) {
     const m = sideMoves[i];
+
     // Book moves count positively with moderate weight
     if (m.classification === 'book') {
-      weightedSum += 100 * 0.7;
-      totalWeight += 0.7;
+      weightedSum += 100 * 0.6;
+      totalWeight += 0.6;
+      harmonicDenom += 1 / 100;
+      harmonicCount += 1;
       continue;
     }
 
-    // Weight sharp/critical positions slightly higher (volatility weight)
+    const acc = Math.max(0, Math.min(100, m.moveAccuracy));
+
+    // Weight sharp/critical positions higher (volatility weight)
     const swing = Math.abs(m.winProbBefore - m.winProbAfter);
     const criticality =
-      m.winProbBefore >= 20 && m.winProbBefore <= 80 ? 1.15 : 0.85;
-    const weight = Math.max(0.5, Math.min(3.5, criticality + swing * 0.04));
+      m.winProbBefore >= 18 && m.winProbBefore <= 82 ? 1.2 : 0.8;
+    const weight = Math.max(0.5, Math.min(4.0, criticality + swing * 0.055));
 
-    weightedSum += m.moveAccuracy * weight;
+    weightedSum += acc * weight;
     totalWeight += weight;
+
+    // Harmonic mean with floor at 2.0 to prevent division-by-zero on mate blunders
+    harmonicDenom += 1 / Math.max(2, acc);
+    harmonicCount += 1;
   }
 
-  if (totalWeight <= 0) return 0;
-  const mean = weightedSum / totalWeight;
-  return Math.round(Math.max(0, Math.min(100, mean)) * 10) / 10;
+  if (totalWeight <= 0 || harmonicCount <= 0) return 0;
+
+  const volatilityMean = weightedSum / totalWeight;
+  const harmonicMean = harmonicCount / harmonicDenom;
+  const combined = harmonicMean * 0.52 + volatilityMean * 0.48;
+
+  return Math.round(Math.max(0, Math.min(100, combined)) * 10) / 10;
 }
 
 // ---------------------------------------------------------------------------
@@ -430,6 +449,66 @@ export function buildMoveHeadline(move: {
   }
 }
 
+const CENTER_SQUARES = new Set(['d4', 'd5', 'e4', 'e5', 'c4', 'c5', 'f4', 'f5']);
+
+function describeBestMoveReason(
+  fenBefore: string,
+  bestMoveUci: string | null | undefined,
+  moverColor: 'w' | 'b',
+  ply: number
+): string | null {
+  if (!bestMoveUci || bestMoveUci.length < 4) return null;
+  try {
+    const before = new Chess(fenBefore);
+    const oppColor = moverColor === 'w' ? 'b' : 'w';
+    const from = bestMoveUci.slice(0, 2) as Square;
+    const to = bestMoveUci.slice(2, 4) as Square;
+    const promotion = bestMoveUci.length >= 5 ? bestMoveUci[4] : undefined;
+
+    const movingPieceBefore = before.get(from);
+    const wasThreatenedBefore =
+      movingPieceBefore &&
+      PIECE_VALUE[movingPieceBefore.type] >= 3 &&
+      before.attackers(from, oppColor).length > before.attackers(from, moverColor).length;
+    const targetUndefended =
+      Boolean(before.get(to)) && before.attackers(to, oppColor).length === 0;
+
+    const mv = before.move({ from, to, promotion });
+    if (!mv) return null;
+
+    if (before.isCheckmate()) return 'setzt sofort schachmatt';
+    if (mv.promotion) return `wandelt den Bauern in ${PIECE_ACCUSATIVE_DE[mv.promotion]} um`;
+    if (mv.san === 'O-O' || mv.san === 'O-O-O') {
+      return 'bringt den König per Rochade in Sicherheit und aktiviert den Turm';
+    }
+    if (mv.captured && targetUndefended) {
+      return `gewinnt ${PIECE_ACCUSATIVE_DE[mv.captured]} auf ${to} umsonst`;
+    }
+    if (mv.captured && PIECE_VALUE[mv.captured] > PIECE_VALUE[mv.piece]) {
+      return `gewinnt Material durch Schlagen auf ${to}`;
+    }
+    if (wasThreatenedBefore && before.attackers(to, oppColor).length === 0) {
+      return `rettet ${PIECE_GENITIVE_DE[mv.piece]} in Sicherheit`;
+    }
+    const fork = detectForkOrHighValueAttack(before.fen(), to, mv.piece, moverColor);
+    if (fork) return fork;
+    if (before.inCheck()) return 'setzt den gegnerischen König mit Schach unter Druck';
+    if (mv.captured) return `tauscht günstig auf ${to} ab und hält die Initiative`;
+    if (ply <= 18 && (mv.piece === 'n' || mv.piece === 'b') && (from[1] === '1' || from[1] === '8')) {
+      return `entwickelt ${PIECE_GENITIVE_DE[mv.piece]} aktiv ins Spiel`;
+    }
+    if (CENTER_SQUARES.has(to)) {
+      return `stärkt die Kontrolle über das Zentrum (${to})`;
+    }
+    if (mv.piece === 'r' && (to[0] === 'd' || to[0] === 'e' || to[0] === 'c')) {
+      return `aktiviert den Turm auf einer zentralen Linie (${to})`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function generateRuleExplanation(ctx: {
   ply: number;
   color: 'w' | 'b';
@@ -446,8 +525,10 @@ export function generateRuleExplanation(ctx: {
   fenAfter: string;
   evalBefore: EvalScore;
   evalAfter: EvalScore;
+  bestMoveUci?: string | null;
   bestMoveSanDe: string | null;
   replyMoveSanDe: string | null;
+  pvLineSanDe?: string[];
   classification: MoveClassification;
   openingName: string | null;
   isLastBookMove: boolean;
@@ -465,7 +546,7 @@ export function generateRuleExplanation(ctx: {
   // Book move
   if (ctx.classification === 'book') {
     if (ctx.isLastBookMove && ctx.openingName) {
-      return `Bekannter Theoriezug in der Eröffnung „${ctx.openingName}“. Ab hier beginnt das eigenständige Mittelspiel.`;
+      return `Bekannter Theoriezug in „${ctx.openingName}“. Ab hier beginnt das eigenständige Mittelspiel.`;
     }
     if (ctx.openingName) {
       return `Standard-Theoriezug in „${ctx.openingName}“ mit solider Entwicklung.`;
@@ -476,12 +557,16 @@ export function generateRuleExplanation(ctx: {
   const hadForcedMate = ctx.evalBefore.mate !== null && ctx.evalBefore.mate * sign > 0;
   const keptForcedMate = ctx.evalAfter.mate !== null && ctx.evalAfter.mate * sign > 0;
   const allowedOppMate = ctx.evalAfter.mate !== null && ctx.evalAfter.mate * sign < 0;
+
+  const bestReason = describeBestMoveReason(ctx.fenBefore, ctx.bestMoveUci, ctx.color, ctx.ply);
   const betterSuffix =
     ctx.bestMoveSanDe && ctx.bestMoveSanDe !== ctx.sanDe
-      ? ` Besser war ${ctx.bestMoveSanDe}.`
+      ? bestReason
+        ? ` Besser war ${ctx.bestMoveSanDe} (${bestReason}).`
+        : ` Besser war ${ctx.bestMoveSanDe}.`
       : '';
 
-  // --- Negative moves (two-part: consequence + better alternative) ---
+  // --- Negative moves (concrete consequence + actionable improvement) ---
   if (
     ctx.classification === 'blunder' ||
     ctx.classification === 'mistake' ||
@@ -490,33 +575,39 @@ export function generateRuleExplanation(ctx: {
   ) {
     if (allowedOppMate) {
       const m = Math.abs(ctx.evalAfter.mate ?? 1);
-      const replyHint = ctx.replyMoveSanDe ? ` (z. B. nach ${ctx.replyMoveSanDe})` : '';
-      return `Lässt ein erzwungenes Matt in ${m} ${m === 1 ? 'Zug' : 'Zügen'} zu${replyHint}.${betterSuffix}`;
+      const replyHint = ctx.replyMoveSanDe ? ` nach ${ctx.replyMoveSanDe}` : '';
+      return `Lässt ein erzwungenes Matt in ${m} ${m === 1 ? 'Zug' : 'Zügen'}${replyHint} zu.${betterSuffix}`;
     }
 
     if (hadForcedMate && !keptForcedMate) {
       return `Übersieht ein erzwungenes Matt.${
-        ctx.bestMoveSanDe ? ` Mit ${ctx.bestMoveSanDe} wäre der Gewinn forciert gewesen.` : ''
+        ctx.bestMoveSanDe
+          ? ` Mit ${ctx.bestMoveSanDe} wäre der Gewinn direkt forciert gewesen.`
+          : ''
       }`;
     }
 
     if (ctx.classification === 'miss') {
-      return `Verpasst einen klaren taktischen Vorteil nach dem ungenauen Zug des Gegners.${
-        ctx.bestMoveSanDe ? ` ${ctx.bestMoveSanDe} hätte die Stellung entscheidend gekippt.` : ''
+      if (ctx.bestMoveSanDe && bestReason) {
+        return `Verpasst eine starke taktische Chance: ${ctx.bestMoveSanDe} ${bestReason} und hätte dir klaren Vorteil gesichert.`;
+      }
+      return `Verpasst einen klaren taktischen Vorteil.${
+        ctx.bestMoveSanDe ? ` ${ctx.bestMoveSanDe} hätte die Stellung entscheidend zu deinen Gunsten gekippt.` : ''
       }`;
     }
 
     const hung = findHungPiece(ctx.fenAfter, ctx.color);
     if (hung) {
-      return `Stellt ${PIECE_ACCUSATIVE_DE[hung.piece]} auf ${hung.square} ungeschützt oder ungünstig ein.${betterSuffix}`;
+      const replyHint = ctx.replyMoveSanDe ? ` (Gegner droht ${ctx.replyMoveSanDe})` : '';
+      return `Stellt ${PIECE_ACCUSATIVE_DE[hung.piece]} auf ${hung.square} ungeschützt oder ungünstig ein${replyHint}.${betterSuffix}`;
     }
 
     if (lostCastlingRight(ctx.fenBefore, ctx.fenAfter, ctx.color, ctx.isCastle)) {
-      return `Kostet unnötig das Rochaderecht und schwächt die Königssicherheit.${betterSuffix}`;
+      return `Kostet unnötig das Rochaderecht und lässt den König unsicher im Zentrum stehen.${betterSuffix}`;
     }
 
     const replyHint = ctx.replyMoveSanDe
-      ? ` Der Gegner bekommt mit ${ctx.replyMoveSanDe} starkes Gegenspiel.`
+      ? ` Der Gegner erhält mit ${ctx.replyMoveSanDe} starkes Gegenspiel.`
       : '';
 
     if (ctx.classification === 'blunder') {
@@ -525,17 +616,17 @@ export function generateRuleExplanation(ctx: {
     if (ctx.classification === 'mistake') {
       return `Schwächt die eigene Stellung spürbar.${replyHint}${betterSuffix}`;
     }
-    return `Gibt etwas Initiative oder Aktivität aus der Hand.${betterSuffix}`;
+    return `Gibt etwas Initiative oder Figurenaktivität ab.${betterSuffix}`;
   }
 
   // --- Positive moves (Brilliant, Great, Best, Excellent, Good) ---
   if (ctx.classification === 'brilliant') {
-    return `Starkes Materialopfer! Trotz materiellem Einsatz übernimmt ${ctx.sanDe} die Initiative und erzeugt unwiderstehlichen Druck.`;
+    return `Starkes Materialopfer! Trotz Einsatz übernimmt ${ctx.sanDe} die Initiative und erzeugt unwiderstehlichen Angriffsdruck.`;
   }
 
   if (ctx.classification === 'great') {
     if (wasInCheck) {
-      return `Einziger sauberer Zug, um das Schach abzuwehren und die Stellung zusammenzuhalten.`;
+      return `Einziger starker Zug, um das Schach sauber abzuwehren und die Stellung zusammenzuhalten.`;
     }
     return `Der einzige wirklich starke Zug in dieser kritischen Stellung — alle Alternativen hätten klar schlechter gestanden.`;
   }
@@ -545,7 +636,7 @@ export function generateRuleExplanation(ctx: {
   }
 
   if (ctx.isCastle) {
-    return 'Bringt den König per Rochade in Sicherheit und aktiviert gleichzeitig den Turm.';
+    return 'Bringt den König per Rochade in Sicherheit und verbindet die Türme.';
   }
 
   if (ctx.captured && wasCapturedPieceUndefended(ctx.fenBefore, ctx.to, oppColor)) {
@@ -574,16 +665,19 @@ export function generateRuleExplanation(ctx: {
     return `Setzt den gegnerischen König mit Schach unter Druck und gewinnt wichtiges Tempo.`;
   }
 
-  // Opening/early middlegame minor piece development
   if (ctx.ply <= 18 && (ctx.piece === 'n' || ctx.piece === 'b') && (ctx.from[1] === '1' || ctx.from[1] === '8')) {
     return `Entwickelt ${PIECE_GENITIVE_DE[ctx.piece]} aktiv ins Spiel und verbessert die Figurenkoordination.`;
   }
 
+  if (CENTER_SQUARES.has(ctx.to)) {
+    return `Sichert wichtige Raum- und Zentrumskontrolle auf ${ctx.to} und hält deine Figuren aktiv.`;
+  }
+
   if (ctx.classification === 'best') {
-    return 'Der stärkste Engine-Zug in dieser Stellung — hält Druck und Figurenaktivität optimal hoch.';
+    return 'Stärkster Engine-Zug in dieser Stellung — hält Druck, Sicherheit und Figurenaktivität optimal hoch.';
   }
   if (ctx.classification === 'excellent') {
-    return 'Sehr präziser Zug, der praktisch genauso stark ist wie die Top-Empfehlung der Engine.';
+    return 'Sehr präziser Zug, praktisch genauso stark wie die Top-Empfehlung der Engine.';
   }
   return 'Solider, vernünftiger Zug, der die eigene Struktur intakt hält.';
 }
@@ -618,28 +712,39 @@ export function computeSummaryCounts(moves: AnalyzedMove[]): SummaryCounts {
 }
 
 /**
- * Chess.com-like Estimated Game ELO based on opponent rating + move accuracy.
+ * Chess.com-like Estimated Game ELO based on accuracy + rating context.
+ * Drops realistically to 100-350 on blunder-heavy (<50%) games and scales to 2800+ on 95%+.
  */
 export function estimateGameElo(
   playerRating: number | null,
   opponentRating: number | null,
   accuracy: number
 ): number {
-  const baseRating = opponentRating ?? playerRating ?? 1200;
-  // Map accuracy (0..100) to performance offset around baseline + absolute floor/ceiling
-  const accuracyCurve =
-    accuracy >= 95
-      ? 2400 + (accuracy - 95) * 120
-      : accuracy >= 80
-        ? 1500 + (accuracy - 80) * 60
-        : accuracy >= 60
-          ? 900 + (accuracy - 60) * 30
-          : Math.max(250, 300 + accuracy * 10);
+  const baseRating = opponentRating ?? playerRating ?? 1000;
 
-  // Blend 55% accuracy performance + 45% game rating context
-  const blended = accuracyCurve * 0.55 + (baseRating + (accuracy - 72) * 14) * 0.45;
+  let accuracyCurve: number;
+  if (accuracy >= 95) {
+    accuracyCurve = 2450 + (accuracy - 95) * 120;
+  } else if (accuracy >= 85) {
+    accuracyCurve = 1750 + (accuracy - 85) * 70;
+  } else if (accuracy >= 70) {
+    accuracyCurve = 950 + (accuracy - 70) * 53;
+  } else if (accuracy >= 55) {
+    accuracyCurve = 400 + (accuracy - 55) * 36.6;
+  } else if (accuracy >= 40) {
+    accuracyCurve = 120 + (accuracy - 40) * 18.6;
+  } else {
+    accuracyCurve = 100;
+  }
+
+  // Context adjustment from game rating (smaller weight when accuracy is very low)
+  const ratingContextWeight = accuracy < 55 ? 0.2 : 0.35;
+  const ratingAnchored = Math.max(100, baseRating + (accuracy - 72) * 18);
+
+  const blended =
+    accuracyCurve * (1 - ratingContextWeight) + ratingAnchored * ratingContextWeight;
   const rounded = Math.round(blended / 50) * 50;
-  return Math.max(200, Math.min(3100, rounded));
+  return Math.max(100, Math.min(3100, rounded));
 }
 
 function gradeFromScore(score: number | null): PhaseGrade {

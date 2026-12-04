@@ -6,11 +6,12 @@ import type { GameListItem } from '@/types/chess';
 
 interface ImportGameModalProps {
   open: boolean;
+  username: string;
   onClose: () => void;
   onImported: (game: GameListItem | null, games: GameListItem[]) => void;
 }
 
-export function ImportGameModal({ open, onClose, onImported }: ImportGameModalProps) {
+export function ImportGameModal({ open, username, onClose, onImported }: ImportGameModalProps) {
   const [mode, setMode] = useState<'pgn' | 'url'>('pgn');
   const [pgn, setPgn] = useState('');
   const [url, setUrl] = useState('');
@@ -26,7 +27,9 @@ export function ImportGameModal({ open, onClose, onImported }: ImportGameModalPr
       const res = await fetch('/api/games', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'pgn' ? { pgn } : { url }),
+        body: JSON.stringify(
+          mode === 'pgn' ? { pgn, username } : { url, username }
+        ),
       });
       const data = (await res.json()) as {
         ok?: boolean;

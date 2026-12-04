@@ -13,17 +13,27 @@ import {
   Sparkles,
   CheckCircle2,
   X,
-  Database,
   ChevronRight,
+  User,
+  ArrowRightLeft,
 } from 'lucide-react';
 import type { GameListItem, UserSettings } from '@/types/chess';
 import { analyzeGameWithStockfish, type AnalysisProgress } from '@/lib/game-analyzer';
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  getClientSettings,
+  getRecentUsernames,
+  listClientGamesWithAnalysis,
+  saveClientAnalysis,
+  saveClientSettings,
+  upsertClientGames,
+} from '@/lib/client-store';
 import { PlayerAvatar } from '@/components/PlayerAvatar';
 import { SettingsModal } from '@/components/SettingsModal';
 import { ImportGameModal } from '@/components/ImportGameModal';
 
 interface HomeClientProps {
-  initialSettings: UserSettings;
+  initialSettings: UserSettings | null;
   initialGames: GameListItem[];
   initialStorageMode: 'supabase' | 'local';
   initialPinEnabled: boolean;
@@ -108,9 +118,18 @@ export function HomeClient({
   initialPinEnabled,
 }: HomeClientProps) {
   const router = useRouter();
-  const [settings, setSettings] = useState<UserSettings>(initialSettings);
+  const [hydrating, setHydrating] = useState(true);
+  const [settings, setSettings] = useState<UserSettings>(
+    initialSettings ?? DEFAULT_CLIENT_SETTINGS
+  );
   const [games, setGames] = useState<GameListItem[]>(initialGames);
+  const [recentUsers, setRecentUsers] = useState<string[]>([]);
   const [storageMode, setStorageMode] = useState<'supabase' | 'local'>(initialStorageMode);
+
+  // Quick Username Login / Switcher
+  const [loginInput, setLoginInput] = useState('');
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
@@ -132,16 +151,16 @@ export function HomeClient({
 
   const syncGames = useCallback(
     async (usernameOverride?: string, silent = false) => {
-      if (syncing) return;
+      const targetUser = (usernameOverride ?? settings.chess_username).trim();
+      if (!targetUser || syncing) return;
+
       if (!silent) setSyncing(true);
       setSyncError(null);
       try {
         const res = await fetch('/api/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: usernameOverride ?? settings.chess_username,
-          }),
+          body: JSON.stringify({ username: targetUser }),
         });
         const data = (await res.json()) as {
           ok?: boolean;
@@ -155,11 +174,20 @@ export function HomeClient({
           throw new Error(data.error || 'Sync fehlgeschlagen.');
         }
 
-        if (data.games) setGames(data.games);
+        const fetched = data.games ?? [];
+        const newlyInsertedLocal = await upsertClientGames(fetched);
+        const mergedLocal = await listClientGamesWithAnalysis(targetUser);
+
+        setGames(mergedLocal);
         if (data.storageMode) setStorageMode(data.storageMode);
-        if (typeof data.newGamesCount === 'number' && data.newGamesCount > 0) {
-          setNewGamesBanner(data.newGamesCount);
-          setTimeout(() => setNewGamesBanner(0), 5000);
+
+        const bannerCount =
+          data.storageMode === 'supabase'
+            ? (data.newGamesCount ?? 0)
+            : newlyInsertedLocal;
+        if (bannerCount > 0 && !silent) {
+          setNewGamesBanner(bannerCount);
+          setTimeout(() => setNewGamesBanner(0), 4500);
         }
         setLastSyncedAt(new Date());
       } catch (err) {
@@ -173,18 +201,48 @@ export function HomeClient({
     [settings.chess_username, syncing]
   );
 
-  // Auto-sync once on initial mount
-  const didInitialSyncRef = useRef(false);
+  // Hydrate active profile & local games from browser IndexedDB on mount
+  const didHydrateRef = useRef(false);
   useEffect(() => {
-    if (didInitialSyncRef.current) return;
-    didInitialSyncRef.current = true;
-    void syncGames(initialSettings.chess_username, false);
+    if (didHydrateRef.current) return;
+    didHydrateRef.current = true;
+
+    void (async () => {
+      const [localSettings, recent] = await Promise.all([
+        getClientSettings(),
+        getRecentUsernames(),
+      ]);
+
+      const activeUser =
+        localSettings.chess_username || initialSettings?.chess_username || '';
+      const resolvedSettings: UserSettings = {
+        ...localSettings,
+        chess_username: activeUser,
+      };
+
+      setSettings(resolvedSettings);
+      setRecentUsers(recent);
+
+      if (activeUser) {
+        const localGames = await listClientGamesWithAnalysis(activeUser);
+        if (localGames.length > 0) {
+          setGames(localGames);
+        } else if (initialGames.length > 0) {
+          await upsertClientGames(initialGames);
+          setGames(await listClientGamesWithAnalysis(activeUser));
+        }
+        setHydrating(false);
+        void syncGames(activeUser, false);
+      } else {
+        setHydrating(false);
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Optional 30s Live-Polling (pauses automatically when tab is hidden via visibilityState)
+  // Optional 30s Live-Polling (pauses when tab is hidden or analyzing)
   useEffect(() => {
-    if (!settings.auto_poll) return;
+    if (!settings.auto_poll || !settings.chess_username) return;
 
     const tick = () => {
       if (document.visibilityState === 'visible' && !analyzingGameId) {
@@ -206,6 +264,22 @@ export function HomeClient({
     };
   }, [settings.auto_poll, settings.chess_username, analyzingGameId, syncGames]);
 
+  async function handleSwitchAccount(rawUsername: string) {
+    const clean = rawUsername.trim();
+    if (!clean) return;
+
+    const updated = await saveClientSettings({ chess_username: clean });
+    setSettings(updated);
+    setRecentUsers(await getRecentUsernames());
+    setAccountModalOpen(false);
+    setLoginInput('');
+    setSyncError(null);
+
+    const cachedGames = await listClientGamesWithAnalysis(clean);
+    setGames(cachedGames);
+    void syncGames(clean, false);
+  }
+
   async function handleAnalyzeGame(game: GameListItem) {
     if (analyzingGameId) return;
     setAnalyzingGameId(game.id);
@@ -224,10 +298,11 @@ export function HomeClient({
       const result = await analyzeGameWithStockfish(game, settings.analysis_preset, {
         onProgress: (prog) => setAnalysisProgress(prog),
         signal: controller.signal,
-        persist: true,
+        persist: storageMode === 'supabase',
       });
 
-      // Update local list state immediately
+      await saveClientAnalysis(result);
+
       setGames((prev) =>
         prev.map((g) =>
           g.id === game.id
@@ -262,6 +337,86 @@ export function HomeClient({
 
   function handleCancelAnalysis() {
     abortControllerRef.current?.abort();
+  }
+
+  // Initial Hydration Spinner
+  if (hydrating) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#312e2b]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#81b64c] border-t-transparent" />
+      </div>
+    );
+  }
+
+  // First-time Welcome / Username Login Screen
+  if (!settings.chess_username) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#312e2b] px-4 py-10">
+        <div className="w-full max-w-md rounded-2xl bg-[#262421] p-6 sm:p-7 ring-1 ring-white/10 shadow-2xl">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#81b64c]/20 ring-1 ring-[#81b64c]/40">
+            <Sparkles className="h-7 w-7 text-[#81b64c]" />
+          </div>
+          <h1 className="text-center text-xl font-extrabold text-white">
+            Chess Game Review
+          </h1>
+          <p className="mt-1.5 text-center text-xs sm:text-sm text-[#bababa]">
+            Gib deinen <strong className="text-white">Chess.com-Benutzernamen</strong> ein, um
+            deine Partien direkt mit Stockfish 18 zu analysieren — komplett kostenlos im Browser.
+          </p>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSwitchAccount(loginInput);
+            }}
+            className="mt-5 space-y-3"
+          >
+            <div>
+              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#9c9a97]">
+                Chess.com Benutzername
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder="z. B. antonPN"
+                className="w-full rounded-xl bg-[#211f1c] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={!loginInput.trim()}
+              className="btn-chess-primary w-full rounded-xl py-2.5 text-sm"
+            >
+              Partien laden
+            </button>
+          </form>
+
+          {recentUsers.length > 0 && (
+            <div className="mt-5 border-t border-white/10 pt-4">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#9c9a97]">
+                Zuletzt genutzt
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentUsers.map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => void handleSwitchAccount(u)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#312e2b] px-2.5 py-1.5 text-xs font-bold text-white ring-1 ring-white/10 hover:bg-[#3c3934]"
+                  >
+                    <User className="h-3 w-3 text-[#81b64c]" />
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   }
 
   const lowerUser = settings.chess_username.trim().toLowerCase();
@@ -299,33 +454,42 @@ export function HomeClient({
       }}
     >
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#262421] px-3.5 py-2.5 safe-top">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#81b64c]/20 ring-1 ring-[#81b64c]/40">
-              <Sparkles className="h-5 w-5 text-[#81b64c]" />
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#262421] safe-top">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#81b64c]/20 ring-1 ring-[#81b64c]/40">
+              <Sparkles className="h-4 w-4 text-[#81b64c]" />
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-extrabold leading-tight text-white">
+              <h1 className="truncate text-sm sm:text-base font-extrabold leading-tight text-white">
                 Game Review
               </h1>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#bababa]">
-                <span className="truncate font-semibold text-[#d9d7d4]">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginInput(settings.chess_username);
+                  setAccountModalOpen(true);
+                }}
+                title="Account wechseln"
+                className="flex items-center gap-1 text-[11px] text-[#bababa] hover:text-white"
+              >
+                <span className="truncate max-w-[140px] sm:max-w-[220px] font-semibold text-[#d9d7d4]">
                   {settings.chess_username}
                 </span>
+                <ArrowRightLeft className="h-2.5 w-2.5 shrink-0 text-[#81b64c]" />
                 {settings.auto_poll && (
                   <span
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-[#81b64c]"
+                    className="ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#81b64c]"
                     title="Live-Polling aktiv (alle 30 Sek.)"
                   >
-                    <span className="relative flex h-2 w-2">
+                    <span className="relative flex h-1.5 w-1.5">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#81b64c] opacity-75" />
-                      <span className="relative inline-flex h-2 w-2 rounded-full bg-[#81b64c]" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#81b64c]" />
                     </span>
                     Live
                   </span>
                 )}
-              </div>
+              </button>
             </div>
           </div>
 
@@ -334,24 +498,26 @@ export function HomeClient({
               type="button"
               onClick={() => setImportOpen(true)}
               title="PGN oder URL importieren"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+              className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
             >
               <Upload className="h-4 w-4" />
+              <span className="hidden sm:inline text-xs font-bold">Import</span>
             </button>
             <button
               type="button"
               onClick={() => void syncGames()}
               disabled={syncing}
               title="Jetzt mit Chess.com synchronisieren"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95 disabled:opacity-50"
+              className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95 disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-[#81b64c]' : ''}`} />
+              <span className="hidden sm:inline text-xs font-bold">Sync</span>
             </button>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="Einstellungen"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -360,266 +526,349 @@ export function HomeClient({
 
         {/* Pull-to-refresh visual indicator */}
         {pullDistance > 16 && (
-          <div className="mt-1.5 flex items-center justify-center text-[11px] font-semibold text-[#81b64c]">
+          <div className="pb-1.5 flex items-center justify-center text-[11px] font-semibold text-[#81b64c]">
             {pullDistance > 65 ? 'Loslassen zum Aktualisieren…' : 'Nach unten ziehen für Sync'}
           </div>
         )}
       </header>
 
-      {/* Subtle status banners */}
-      <div className="px-3 pt-2.5 space-y-2">
-        {storageMode === 'local' && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-[#211f1c] px-3 py-2 text-[11px] text-[#bababa] ring-1 ring-white/5">
-            <div className="flex items-center gap-2 min-w-0">
-              <Database className="h-3.5 w-3.5 shrink-0 text-[#f7c631]" />
-              <span className="truncate">
-                Lokal-Modus aktiv — Supabase-Keys später einfach in{' '}
-                <code className="text-white">.env.local</code> eintragen.
+      {/* Main Container (Mobile compact, PC spacious max-w-5xl) */}
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 pt-2.5 sm:px-5 sm:pt-4">
+        {/* Status banners */}
+        <div className="space-y-2">
+          {newGamesBanner > 0 && (
+            <div className="flex items-center gap-2 rounded-xl bg-[#81b64c]/20 px-3 py-1.5 text-xs font-bold text-[#c7eb9b] ring-1 ring-[#81b64c]/40">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#81b64c]" />
+              <span>
+                {newGamesBanner} neue {newGamesBanner === 1 ? 'Partie' : 'Partien'} von Chess.com
+                geladen!
               </span>
             </div>
-          </div>
-        )}
-
-        {newGamesBanner > 0 && (
-          <div className="flex items-center gap-2 rounded-xl bg-[#81b64c]/20 px-3 py-2 text-xs font-bold text-[#c7eb9b] ring-1 ring-[#81b64c]/40">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#81b64c]" />
-            <span>
-              {newGamesBanner} neue {newGamesBanner === 1 ? 'Partie' : 'Partien'} von Chess.com
-              geladen!
-            </span>
-          </div>
-        )}
-
-        {syncError && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ca3431]/20 px-3 py-2 text-xs font-semibold text-[#ff7769] ring-1 ring-[#ca3431]/40">
-            <span>{syncError}</span>
-            <button type="button" onClick={() => setSyncError(null)}>
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {analysisError && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ca3431]/20 px-3 py-2 text-xs font-semibold text-[#ff7769] ring-1 ring-[#ca3431]/40">
-            <span>{analysisError}</span>
-            <button type="button" onClick={() => setAnalysisError(null)}>
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Filter Bar + Sync Meta */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1 rounded-xl bg-[#262421] p-1">
-            {(
-              [
-                ['all', `Alle (${games.length})`],
-                ['analyzed', `Analysiert (${analyzedCount})`],
-                ['pending', `Offen (${games.length - analyzedCount})`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setFilter(key)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                  filter === key
-                    ? 'bg-[#3c3934] text-white'
-                    : 'text-[#9c9a97] hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {lastSyncedAt && (
-            <span className="text-[10px] font-medium text-[#8b8987]">
-              Sync {lastSyncedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
-            </span>
           )}
-        </div>
-      </div>
 
-      {/* Games List */}
-      <main className="flex-1 px-3 py-2.5 pb-8 safe-bottom space-y-2">
-        {syncing && games.length === 0 ? (
-          <div className="space-y-2 pt-2">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-[74px] animate-pulse rounded-xl bg-[#262421] ring-1 ring-white/5"
-              />
-            ))}
-          </div>
-        ) : filteredGames.length === 0 ? (
-          <div className="mt-10 flex flex-col items-center rounded-2xl bg-[#262421] p-6 text-center ring-1 ring-white/5">
-            <Sparkles className="mb-3 h-10 w-10 text-[#81b64c]" />
-            <h2 className="text-base font-extrabold text-white">Keine Partien gefunden</h2>
-            <p className="mt-1 text-xs text-[#bababa]">
-              {games.length === 0
-                ? `Für „${settings.chess_username}“ wurden in den letzten 2 Monatsarchiven keine Standard-Schachpartien gefunden.`
-                : 'In diesem Filter gibt es aktuell keine Partien.'}
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => void syncGames()}
-                className="btn-chess-primary rounded-xl px-4 py-2 text-xs"
-              >
-                Neu laden
-              </button>
-              <button
-                type="button"
-                onClick={() => setImportOpen(true)}
-                className="btn-chess-dark rounded-xl px-4 py-2 text-xs"
-              >
-                PGN importieren
+          {syncError && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ca3431]/20 px-3 py-2 text-xs font-semibold text-[#ff7769] ring-1 ring-[#ca3431]/40">
+              <span>{syncError}</span>
+              <button type="button" onClick={() => setSyncError(null)}>
+                <X className="h-4 w-4" />
               </button>
             </div>
+          )}
+
+          {analysisError && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ca3431]/20 px-3 py-2 text-xs font-semibold text-[#ff7769] ring-1 ring-[#ca3431]/40">
+              <span>{analysisError}</span>
+              <button type="button" onClick={() => setAnalysisError(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Filter Bar + Sync Meta */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 rounded-xl bg-[#262421] p-1">
+              {(
+                [
+                  ['all', `Alle (${games.length})`],
+                  ['analyzed', `Analysiert (${analyzedCount})`],
+                  ['pending', `Offen (${games.length - analyzedCount})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    filter === key
+                      ? 'bg-[#3c3934] text-white'
+                      : 'text-[#9c9a97] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {lastSyncedAt && (
+              <span className="text-[10px] sm:text-xs font-medium text-[#8b8987]">
+                Sync {lastSyncedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
           </div>
-        ) : (
-          filteredGames.map((game) => {
-            const isWhite = game.white_username.toLowerCase() === lowerUser;
-            const oppName = isWhite ? game.black_username : game.white_username;
-            const oppRating = isWhite ? game.black_rating : game.white_rating;
-            const oppAvatar = isWhite ? game.black_avatar : game.white_avatar;
-            const ownResult = isWhite ? game.white_result : game.black_result;
-            const outcome = getOutcome(ownResult);
-            const ownAccuracy = game.analysis_summary
-              ? isWhite
-                ? game.analysis_summary.white_accuracy
-                : game.analysis_summary.black_accuracy
-              : null;
+        </div>
 
-            const isThisAnalyzing = analyzingGameId === game.id;
+        {/* Games Grid (1 col Mobile, 2 cols Tablet/PC) */}
+        <main className="flex-1 py-2.5 pb-8 safe-bottom">
+          {syncing && games.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div
+                  key={i}
+                  className="h-[66px] animate-pulse rounded-xl bg-[#262421] ring-1 ring-white/5"
+                />
+              ))}
+            </div>
+          ) : filteredGames.length === 0 ? (
+            <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-2xl bg-[#262421] p-6 text-center ring-1 ring-white/5">
+              <Sparkles className="mb-3 h-9 w-9 text-[#81b64c]" />
+              <h2 className="text-base font-extrabold text-white">Keine Partien gefunden</h2>
+              <p className="mt-1 text-xs text-[#bababa]">
+                {games.length === 0
+                  ? `Für „${settings.chess_username}“ wurden in den letzten 2 Monatsarchiven keine Standard-Schachpartien gefunden.`
+                  : 'In diesem Filter gibt es aktuell keine Partien.'}
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void syncGames()}
+                  className="btn-chess-primary rounded-xl px-4 py-2 text-xs"
+                >
+                  Neu laden
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginInput(settings.chess_username);
+                    setAccountModalOpen(true);
+                  }}
+                  className="btn-chess-dark rounded-xl px-4 py-2 text-xs"
+                >
+                  Account wechseln
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="btn-chess-dark rounded-xl px-4 py-2 text-xs"
+                >
+                  PGN importieren
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-2.5">
+              {filteredGames.map((game) => {
+                const isWhite = game.white_username.toLowerCase() === lowerUser;
+                const oppName = isWhite ? game.black_username : game.white_username;
+                const oppRating = isWhite ? game.black_rating : game.white_rating;
+                const oppAvatar = isWhite ? game.black_avatar : game.white_avatar;
+                const ownResult = isWhite ? game.white_result : game.black_result;
+                const outcome = getOutcome(ownResult);
+                const ownAccuracy = game.analysis_summary
+                  ? isWhite
+                    ? game.analysis_summary.white_accuracy
+                    : game.analysis_summary.black_accuracy
+                  : null;
 
-            const outcomeBadge =
-              outcome === 'win'
-                ? { text: 'Sieg', cls: 'bg-[#81b64c]/20 text-[#9ce05a] ring-[#81b64c]/40' }
-                : outcome === 'loss'
-                  ? { text: 'Niederlage', cls: 'bg-[#ca3431]/20 text-[#ff7769] ring-[#ca3431]/40' }
-                  : { text: 'Remis', cls: 'bg-white/10 text-[#d4d2cf] ring-white/15' };
+                const isThisAnalyzing = analyzingGameId === game.id;
 
-            return (
-              <div
-                key={game.id}
-                onClick={() => {
-                  if (game.analysis_summary && !analyzingGameId) {
-                    router.push(`/review/${encodeURIComponent(game.id)}`);
-                  }
-                }}
-                className={`rounded-xl bg-[#262421] p-3 ring-1 ring-white/5 transition-colors ${
-                  game.analysis_summary
-                    ? 'cursor-pointer hover:bg-[#2c2926] active:bg-[#211f1c]'
-                    : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2.5">
-                  {/* Left: Opponent Avatar + Details */}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="relative">
-                      <PlayerAvatar username={oppName} avatarUrl={oppAvatar} size="sm" />
-                      {/* Own piece color indicator dot */}
-                      <span
-                        title={isWhite ? 'Du hast mit Weiß gespielt' : 'Du hast mit Schwarz gespielt'}
-                        className={`absolute -right-1 -bottom-1 h-3.5 w-3.5 rounded-[4px] border border-[#262421] shadow ${
-                          isWhite ? 'bg-[#f5f5f5]' : 'bg-[#1a1917] ring-1 ring-white/40'
-                        }`}
-                      />
-                    </div>
+                const outcomeBadge =
+                  outcome === 'win'
+                    ? { text: 'Sieg', cls: 'bg-[#81b64c]/20 text-[#9ce05a] ring-[#81b64c]/40' }
+                    : outcome === 'loss'
+                      ? { text: 'Niederlage', cls: 'bg-[#ca3431]/20 text-[#ff7769] ring-[#ca3431]/40' }
+                      : { text: 'Remis', cls: 'bg-white/10 text-[#d4d2cf] ring-white/15' };
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-extrabold text-white">
-                          {oppName}
-                        </span>
-                        {oppRating && (
-                          <span className="shrink-0 text-xs font-semibold text-[#9c9a97]">
-                            ({oppRating})
-                          </span>
+                return (
+                  <div
+                    key={game.id}
+                    onClick={() => {
+                      if (game.analysis_summary && !analyzingGameId) {
+                        router.push(`/review/${encodeURIComponent(game.id)}`);
+                      }
+                    }}
+                    className={`rounded-xl bg-[#262421] px-2.5 py-2 sm:p-3 ring-1 ring-white/5 transition-colors ${
+                      game.analysis_summary
+                        ? 'cursor-pointer hover:bg-[#2c2926] active:bg-[#211f1c]'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      {/* Left: Opponent Avatar + Details */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="relative">
+                          <PlayerAvatar username={oppName} avatarUrl={oppAvatar} size="sm" />
+                          <span
+                            title={isWhite ? 'Du hast mit Weiß gespielt' : 'Du hast mit Schwarz gespielt'}
+                            className={`absolute -right-1 -bottom-1 h-3 w-3 rounded-[3px] border border-[#262421] shadow ${
+                              isWhite ? 'bg-[#f5f5f5]' : 'bg-[#1a1917] ring-1 ring-white/40'
+                            }`}
+                          />
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-[13px] sm:text-sm font-extrabold text-white">
+                              {oppName}
+                            </span>
+                            {oppRating && (
+                              <span className="shrink-0 text-[11px] font-semibold text-[#9c9a97]">
+                                ({oppRating})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] sm:text-[11px] text-[#9c9a97]">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#d4d2cf]">
+                              <TimeControlIcon timeClass={game.time_class} />
+                              {timeClassLabel(game.time_class)}
+                            </span>
+                            <span
+                              className={`rounded px-1.5 py-0.2 text-[10px] font-bold ring-1 ${outcomeBadge.cls}`}
+                            >
+                              {outcomeBadge.text}
+                            </span>
+                            <span>{formatGameDate(game.end_time)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: Analyzed accuracy pill OR Analyze CTA */}
+                      <div className="shrink-0">
+                        {ownAccuracy !== null ? (
+                          <div className="flex items-center gap-1">
+                            <div className="flex flex-col items-end">
+                              <span className="rounded-lg bg-[#3c3934] px-2 py-0.5 text-xs font-extrabold text-white ring-1 ring-[#81b64c]/40">
+                                {ownAccuracy.toFixed(1)} %
+                              </span>
+                              <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#81b64c]">
+                                Review
+                              </span>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-[#7c7975]" />
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={Boolean(analyzingGameId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleAnalyzeGame(game);
+                            }}
+                            className="btn-chess-primary rounded-lg px-2.5 py-1.5 text-[11px] sm:text-xs"
+                          >
+                            {isThisAnalyzing ? 'Läuft…' : 'Analysieren'}
+                          </button>
                         )}
                       </div>
-
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#9c9a97]">
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#d4d2cf]">
-                          <TimeControlIcon timeClass={game.time_class} />
-                          {timeClassLabel(game.time_class)}
-                        </span>
-                        <span
-                          className={`rounded px-1.5 py-0.2 text-[10px] font-bold ring-1 ${outcomeBadge.cls}`}
-                        >
-                          {outcomeBadge.text}
-                        </span>
-                        <span>{formatGameDate(game.end_time)}</span>
-                      </div>
                     </div>
-                  </div>
 
-                  {/* Right: Analyzed accuracy pill OR Analyze CTA */}
-                  <div className="shrink-0">
-                    {ownAccuracy !== null ? (
-                      <div className="flex items-center gap-1">
-                        <div className="flex flex-col items-end">
-                          <span className="rounded-lg bg-[#3c3934] px-2.5 py-1 text-xs font-extrabold text-white ring-1 ring-[#81b64c]/40">
-                            {ownAccuracy.toFixed(1)} %
-                          </span>
-                          <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#81b64c]">
-                            Review
-                          </span>
+                    {/* Inline Stockfish Progress Bar when analyzing this game */}
+                    {isThisAnalyzing && analysisProgress && (
+                      <div className="mt-2.5 rounded-lg bg-[#211f1c] p-2 ring-1 ring-[#81b64c]/30">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-white">{analysisProgress.phaseLabel}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-[#81b64c]">
+                              {analysisProgress.percent} %
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCancelAnalysis();
+                              }}
+                              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#bababa] hover:bg-white/10 hover:text-white"
+                            >
+                              Abbruch
+                            </button>
+                          </div>
                         </div>
-                        <ChevronRight className="h-4 w-4 text-[#7c7975]" />
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#312e2b]">
+                          <div
+                            className="h-full rounded-full bg-[#81b64c] transition-all duration-200"
+                            style={{ width: `${analysisProgress.percent}%` }}
+                          />
+                        </div>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={Boolean(analyzingGameId)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleAnalyzeGame(game);
-                        }}
-                        className="btn-chess-primary rounded-lg px-3 py-1.5 text-xs"
-                      >
-                        {isThisAnalyzing ? 'Läuft…' : 'Analysieren'}
-                      </button>
                     )}
                   </div>
-                </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
 
-                {/* Inline Stockfish Progress Bar when analyzing this game */}
-                {isThisAnalyzing && analysisProgress && (
-                  <div className="mt-3 rounded-lg bg-[#211f1c] p-2.5 ring-1 ring-[#81b64c]/30">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-white">{analysisProgress.phaseLabel}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-[#81b64c]">
-                          {analysisProgress.percent} %
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleCancelAnalysis();
-                          }}
-                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#bababa] hover:bg-white/10 hover:text-white"
-                        >
-                          Abbruch
-                        </button>
-                      </div>
-                    </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#312e2b]">
-                      <div
-                        className="h-full rounded-full bg-[#81b64c] transition-all duration-200"
-                        style={{ width: `${analysisProgress.percent}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
+      {/* Quick Account Switcher Modal */}
+      {accountModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px]"
+          onClick={() => setAccountModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-[#262421] border border-white/10 p-4 sm:p-5 shadow-2xl safe-bottom"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <User className="h-4 w-4 text-[#81b64c]" />
+                <h2 className="text-sm sm:text-base font-extrabold text-white">
+                  Chess.com Account wechseln
+                </h2>
               </div>
-            );
-          })
-        )}
-      </main>
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSwitchAccount(loginInput);
+              }}
+              className="mt-4 space-y-3"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder="Chess.com Benutzername"
+                className="w-full rounded-xl bg-[#211f1c] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+              />
+              <button
+                type="submit"
+                disabled={!loginInput.trim()}
+                className="btn-chess-primary w-full rounded-xl py-2.5 text-sm"
+              >
+                Verbinden & Partien laden
+              </button>
+            </form>
+
+            {recentUsers.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-white/10">
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#9c9a97]">
+                  Schnellwechsel
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {recentUsers.map((u) => {
+                    const isCurrent = u.toLowerCase() === lowerUser;
+                    return (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => void handleSwitchAccount(u)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                          isCurrent
+                            ? 'bg-[#81b64c]/25 text-[#c7eb9b] ring-1 ring-[#81b64c]'
+                            : 'bg-[#312e2b] text-white ring-1 ring-white/10 hover:bg-[#3c3934]'
+                        }`}
+                      >
+                        <User className="h-3 w-3" />
+                        {u}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       <SettingsModal
@@ -630,17 +879,27 @@ export function HomeClient({
         pinEnabled={initialPinEnabled}
         onSaved={(updated, usernameChanged) => {
           setSettings(updated);
+          void getRecentUsernames().then(setRecentUsers);
           if (usernameChanged) {
+            void listClientGamesWithAnalysis(updated.chess_username).then(setGames);
             void syncGames(updated.chess_username, false);
           }
+        }}
+        onCacheCleared={() => {
+          void listClientGamesWithAnalysis(settings.chess_username).then(setGames);
         }}
       />
 
       <ImportGameModal
         open={importOpen}
+        username={settings.chess_username}
         onClose={() => setImportOpen(false)}
-        onImported={(_game, updatedGames) => {
-          setGames(updatedGames);
+        onImported={(importedGame) => {
+          if (importedGame) {
+            void upsertClientGames([importedGame]).then(async () => {
+              setGames(await listClientGamesWithAnalysis(settings.chess_username));
+            });
+          }
         }}
       />
     </div>

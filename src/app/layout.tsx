@@ -36,7 +36,7 @@ export default function RootLayout({
   return (
     <html lang="de" className="dark">
       <body className="bg-[#312e2b] text-white antialiased selection:bg-[#81b64c]/30">
-        <div className="mx-auto w-full max-w-[520px] min-h-[100dvh] bg-[#312e2b] shadow-2xl shadow-black/50">
+        <div className="min-h-[100dvh] w-full bg-[#312e2b]">
           {children}
         </div>
       </body>

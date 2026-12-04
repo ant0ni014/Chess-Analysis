@@ -191,12 +191,16 @@ export async function analyzeGameWithStockfish(
 
         const line1 = res.lines[0];
         const line2 = res.lines[1] ?? null;
+        const primaryPv = line1?.pvUci ?? [];
+        const alignedBestUci = primaryPv[0] ?? res.bestMoveUci ?? null;
+        const alignedPvUci =
+          primaryPv.length > 0 ? primaryPv : alignedBestUci ? [alignedBestUci] : [];
 
         positionEvals.push({
           evalScore: line1?.evalScore ?? { cp: 0, mate: null },
           secondBestEval: line2?.evalScore ?? null,
-          bestMoveUci: res.bestMoveUci ?? line1?.pvUci[0] ?? null,
-          pvUci: line1?.pvUci ?? (res.bestMoveUci ? [res.bestMoveUci] : []),
+          bestMoveUci: alignedBestUci,
+          pvUci: alignedPvUci,
         });
       }
 
@@ -269,8 +273,13 @@ export async function analyzeGameWithStockfish(
 
       const pvUci = beforeInfo.pvUci.slice(0, 6);
       const pvConverted = uciLineToSan(fenBefore, pvUci);
-      const bestMoveSan = pvConverted.san[0] ?? null;
-      const bestMoveSanDe = pvConverted.sanDe[0] ?? null;
+      let bestMoveSan = pvConverted.san[0] ?? null;
+      let bestMoveSanDe = pvConverted.sanDe[0] ?? null;
+      if (!bestMoveSanDe && beforeInfo.bestMoveUci) {
+        const single = uciLineToSan(fenBefore, [beforeInfo.bestMoveUci]);
+        bestMoveSan = single.san[0] ?? null;
+        bestMoveSanDe = single.sanDe[0] ?? null;
+      }
 
       // Best reply from opponent right after our move (light-blue arrow on Screen C)
       const replyMoveUci = afterInfo.bestMoveUci;
@@ -307,8 +316,10 @@ export async function analyzeGameWithStockfish(
         fenAfter,
         evalBefore: beforeInfo.evalScore,
         evalAfter,
+        bestMoveUci: beforeInfo.bestMoveUci,
         bestMoveSanDe,
         replyMoveSanDe,
+        pvLineSanDe: pvConverted.sanDe,
         classification,
         openingName,
         isLastBookMove,

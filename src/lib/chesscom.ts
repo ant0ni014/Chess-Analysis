@@ -139,15 +139,20 @@ export async function refreshMissingPlayerAvatars(
   usernames: string[],
   requesterUsername: string,
   maxToFetch = 14
-): Promise<void> {
+): Promise<Map<string, string | null>> {
+  const avatarMap = new Map<string, string | null>();
   const unique = Array.from(
     new Set(usernames.map((u) => u.trim().toLowerCase()).filter(Boolean))
   );
-  if (unique.length === 0) return;
+  if (unique.length === 0) return avatarMap;
 
   const cached = await getCachedPlayers(unique);
+  for (const [u, entry] of cached.entries()) {
+    avatarMap.set(u, entry.avatar_url ?? null);
+  }
+
   const missing = unique.filter((u) => !isPlayerCacheFresh(cached.get(u))).slice(0, maxToFetch);
-  if (missing.length === 0) return;
+  if (missing.length === 0) return avatarMap;
 
   const headers = chessComHeaders(requesterUsername);
   const fetchedEntries: PlayerCacheEntry[] = [];
@@ -188,13 +193,17 @@ export async function refreshMissingPlayerAvatars(
     );
 
     for (const item of results) {
-      if (item) fetchedEntries.push(item);
+      if (item) {
+        fetchedEntries.push(item);
+        avatarMap.set(item.username.toLowerCase(), item.avatar_url ?? null);
+      }
     }
   }
 
   if (fetchedEntries.length > 0) {
     await upsertPlayerCacheEntries(fetchedEntries);
   }
+  return avatarMap;
 }
 
 /**

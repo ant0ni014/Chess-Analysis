@@ -7,6 +7,7 @@ import {
   type AnalyzedMove,
 } from '@/types/chess';
 import { formatEvalLabel } from '@/lib/analysis-engine';
+import { getClientExplanation, saveClientExplanation } from '@/lib/client-store';
 import { ClassificationBadge } from '@/components/ClassificationBadge';
 
 interface ExplainDrawerProps {
@@ -84,29 +85,38 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
 
     const meta = CLASSIFICATION_MAP[move.classification];
 
-    fetch('/api/explain', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gameId,
-        ply: move.ply,
-        fenBefore: move.fenBefore,
-        fenAfter: move.fenAfter,
-        moveNumber: move.moveNumber,
-        color: move.color,
-        playedMoveSan: move.san,
-        playedMoveSanDe: move.sanDe,
-        classificationLabel: meta.label,
-        evalBeforeLabel: formatEvalLabel(move.evalBefore),
-        evalAfterLabel: formatEvalLabel(move.evalAfter),
-        bestMoveSan: move.bestMoveSan,
-        bestMoveSanDe: move.bestMoveSanDe,
-        pvLineSan: move.pvLineSan,
-        pvLineSanDe: move.pvLineSanDe,
-        ruleExplanation: move.ruleExplanation,
-      }),
-    })
-      .then(async (res) => {
+    void (async () => {
+      const localCached = await getClientExplanation(gameId, move.ply);
+      if (localCached && !cancelled) {
+        setExplanation(localCached);
+        setCached(true);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/explain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gameId,
+            ply: move.ply,
+            fenBefore: move.fenBefore,
+            fenAfter: move.fenAfter,
+            moveNumber: move.moveNumber,
+            color: move.color,
+            playedMoveSan: move.san,
+            playedMoveSanDe: move.sanDe,
+            classificationLabel: meta.label,
+            evalBeforeLabel: formatEvalLabel(move.evalBefore),
+            evalAfterLabel: formatEvalLabel(move.evalAfter),
+            bestMoveSan: move.bestMoveSan,
+            bestMoveSanDe: move.bestMoveSanDe,
+            pvLineSan: move.pvLineSan,
+            pvLineSanDe: move.pvLineSanDe,
+            ruleExplanation: move.ruleExplanation,
+          }),
+        });
         const data = (await res.json()) as {
           explanation?: string;
           cached?: boolean;
@@ -120,16 +130,18 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
           setExplanation(data.explanation);
           setCached(Boolean(data.cached));
           setIsFallback(Boolean(data.isFallback));
+          if (!data.isFallback) {
+            void saveClientExplanation(gameId, move.ply, data.explanation);
+          }
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Verbindungsfehler.');
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
