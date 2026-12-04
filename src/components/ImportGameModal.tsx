@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import { X, Upload, Link2, FileText } from 'lucide-react';
@@ -58,9 +58,9 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] rounded-t-2xl sm:rounded-2xl bg-[#262421] border border-white/10 shadow-2xl"
+        className="w-full max-w-[520px] rounded-t-2xl sm:rounded-2xl bg-[#1c1c1e] border border-white/[0.08] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3.5">
           <div className="flex items-center gap-2">
             <Upload className="h-4 w-4 text-[#81b64c]" />
             <h2 className="text-base font-extrabold text-white">Partie importieren</h2>
@@ -69,14 +69,14 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
             type="button"
             onClick={onClose}
             aria-label="Schließen"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="space-y-4 p-4">
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#211f1c] p-1">
+          <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#141416] p-1">
             <button
               type="button"
               onClick={() => {
@@ -85,8 +85,8 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
               }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
                 mode === 'pgn'
-                  ? 'bg-[#3c3934] text-white'
-                  : 'text-[#9c9a97] hover:text-white'
+                  ? 'bg-[#2c2c2e] text-white'
+                  : 'text-[#8e8e93] hover:text-white'
               }`}
             >
               <FileText className="h-3.5 w-3.5" />
@@ -100,8 +100,8 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
               }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
                 mode === 'url'
-                  ? 'bg-[#3c3934] text-white'
-                  : 'text-[#9c9a97] hover:text-white'
+                  ? 'bg-[#2c2c2e] text-white'
+                  : 'text-[#8e8e93] hover:text-white'
               }`}
             >
               <Link2 className="h-3.5 w-3.5" />
@@ -111,7 +111,7 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
 
           {mode === 'pgn' ? (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#bababa]">
+              <label className="mb-1.5 block text-xs font-semibold text-[#a1a1a6]">
                 Beliebige PGN (z. B. von Chess.com, Lichess oder OTB)
               </label>
               <textarea
@@ -119,12 +119,12 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
                 value={pgn}
                 onChange={(e) => setPgn(e.target.value)}
                 placeholder={`[Event "Live Chess"]\n[White "antonPN"]\n[Black "Gegner"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ...`}
-                className="w-full rounded-xl bg-[#211f1c] p-3 font-mono text-xs text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+                className="w-full rounded-xl bg-[#141416] p-3 font-mono text-xs text-white ring-1 ring-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
               />
             </div>
           ) : (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#bababa]">
+              <label className="mb-1.5 block text-xs font-semibold text-[#a1a1a6]">
                 Chess.com Game-URL (aus deinen letzten 6 Monatsarchiven)
               </label>
               <input
@@ -132,7 +132,7 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://www.chess.com/game/live/1234567890"
-                className="w-full rounded-xl bg-[#211f1c] px-3.5 py-2.5 text-sm text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+                className="w-full rounded-xl bg-[#141416] px-3.5 py-2.5 text-sm text-white ring-1 ring-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
               />
             </div>
           )}
@@ -144,7 +144,7 @@ export function ImportGameModal({ open, username, onClose, onImported }: ImportG
           )}
         </div>
 
-        <div className="border-t border-white/10 px-4 py-3 safe-bottom">
+        <div className="border-t border-white/[0.08] px-4 py-3 safe-bottom">
           <button
             type="button"
             onClick={() => void handleSubmit()}

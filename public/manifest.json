@@ -1,12 +1,11 @@
 {
-  "name": "Chess Game Review",
-  "short_name": "Game Review",
-  "description": "Mobile-First Chess.com Game Review mit Stockfish WASM & KI-Erklärungen",
+  "name": "Chess Analysis",
+  "short_name": "Chess Analysis",
+  "description": "Chess.com Partieanalyse mit Stockfish 18 WASM & deutschen Zugerklärungen",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#312e2b",
-  "theme_color": "#262421",
+  "background_color": "#0f0f11",
+  "theme_color": "#161618",
   "lang": "de",
   "icons": [
     {

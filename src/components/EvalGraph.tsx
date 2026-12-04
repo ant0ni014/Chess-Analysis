@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useMemo, useState } from 'react';
 import {
@@ -50,7 +50,7 @@ export function EvalGraph({ moves, onSelectPly }: EvalGraphProps) {
 
   if (points.length < 2) {
     return (
-      <div className="flex h-[104px] items-center justify-center rounded-xl bg-[#211f1c] text-xs text-[#8b8987]">
+      <div className="flex h-[104px] items-center justify-center rounded-xl bg-[#141416] text-xs text-[#8e8e93]">
         Kein Evaluations-Verlauf verfügbar
       </div>
     );
@@ -87,7 +87,7 @@ export function EvalGraph({ moves, onSelectPly }: EvalGraphProps) {
   }
 
   return (
-    <div className="relative overflow-hidden rounded-xl bg-[#211f1c] ring-1 ring-white/10">
+    <div className="relative overflow-hidden rounded-xl bg-[#141416] ring-1 ring-white/10">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="none"
@@ -162,7 +162,7 @@ export function EvalGraph({ moves, onSelectPly }: EvalGraphProps) {
               cy={pt.y}
               r={4.2}
               fill={color}
-              stroke="#211f1c"
+              stroke="#141416"
               strokeWidth="1.5"
               onClick={(e) => {
                 e.stopPropagation();
@@ -176,12 +176,12 @@ export function EvalGraph({ moves, onSelectPly }: EvalGraphProps) {
       {/* Compact corner hint / live hover pill */}
       <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-1.5">
         {hovered?.move ? (
-          <span className="rounded bg-[#262421]/90 px-1.5 py-0.5 text-[10px] font-bold text-white ring-1 ring-white/15">
+          <span className="rounded bg-[#1c1c1e]/90 px-1.5 py-0.5 text-[10px] font-bold text-white ring-1 ring-white/15">
             {hovered.move.moveNumber}.{hovered.move.color === 'b' ? '..' : ''} {hovered.move.sanDe}{' '}
             ({formatEvalLabel(hovered.move.evalAfter)})
           </span>
         ) : (
-          <span className="rounded bg-[#262421]/75 px-1.5 py-0.5 text-[9px] font-semibold text-[#bababa]">
+          <span className="rounded bg-[#1c1c1e]/75 px-1.5 py-0.5 text-[9px] font-semibold text-[#bababa]">
             Antippen zum Springen
           </span>
         )}

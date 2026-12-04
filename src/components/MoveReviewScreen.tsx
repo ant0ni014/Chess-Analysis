@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Chess } from 'chess.js';
@@ -748,14 +748,14 @@ export function MoveReviewScreen({
     const advantage = side === 'w' ? materialInfo.materialDiff : -materialInfo.materialDiff;
 
     return (
-      <div className="flex h-6 lg:h-7 shrink-0 items-center justify-between gap-2 bg-[#262421] px-2">
+      <div className="flex h-6 lg:h-7 shrink-0 items-center justify-between gap-2 bg-[#1c1c1e] px-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <PlayerAvatar username={username} avatarUrl={avatar} size="xs" />
           <span className="truncate text-[11px] lg:text-xs font-extrabold text-white max-w-[115px] lg:max-w-[180px]">
             {username}
           </span>
           {rating && (
-            <span className="shrink-0 text-[10.5px] lg:text-[11px] font-semibold text-[#9c9a97]">
+            <span className="shrink-0 text-[10.5px] lg:text-[11px] font-semibold text-[#8e8e93]">
               ({rating})
             </span>
           )}
@@ -775,7 +775,7 @@ export function MoveReviewScreen({
         </div>
 
         {clock && (
-          <span className="shrink-0 rounded bg-[#1d1b19] px-1.5 py-0.5 font-mono text-[10.5px] lg:text-[11px] font-bold text-[#e5e5e5] ring-1 ring-white/10">
+          <span className="shrink-0 rounded bg-[#121214] px-1.5 py-0.5 font-mono text-[10.5px] lg:text-[11px] font-bold text-[#e5e5e5] ring-1 ring-white/[0.08]">
             {clock}
           </span>
         )}
@@ -834,7 +834,7 @@ export function MoveReviewScreen({
               <button
                 type="button"
                 onClick={toggleFreeAnalysis}
-                className="inline-flex items-center gap-0.5 rounded bg-[#262421] px-1.5 py-0.5 text-[10px] font-bold text-white"
+                className="inline-flex items-center gap-0.5 rounded bg-[#1c1c1e] px-1.5 py-0.5 text-[10px] font-bold text-white"
               >
                 <X className="h-3 w-3" /> Beenden
               </button>
@@ -875,7 +875,7 @@ export function MoveReviewScreen({
             <button
               type="button"
               onClick={stopPvPlayback}
-              className="rounded-md bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-white"
+              className="rounded-md bg-[#1c1c1e] px-2 py-0.5 text-[10px] font-bold text-white"
             >
               Zurück zur Partie
             </button>
@@ -953,7 +953,7 @@ export function MoveReviewScreen({
             <button
               type="button"
               onClick={() => setShowBestArrow(false)}
-              className="shrink-0 rounded-md bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#3c3934]"
+              className="shrink-0 rounded-md bg-[#1c1c1e] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#2c2c2e]"
             >
               Mein Zug ({currentMove.sanDe})
             </button>
@@ -1028,7 +1028,7 @@ export function MoveReviewScreen({
             <button
               type="button"
               onClick={() => setExplainOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full bg-[#262421] px-2.5 py-0.5 text-[10.5px] font-bold text-white hover:bg-[#3c3934] active:scale-95"
+              className="inline-flex items-center gap-1 rounded-full bg-[#1c1c1e] px-2.5 py-0.5 text-[10.5px] font-bold text-white hover:bg-[#2c2c2e] active:scale-95"
             >
               <Sparkles className="h-3 w-3 text-[#81b64c]" />
               Warum genau?
@@ -1070,7 +1070,7 @@ export function MoveReviewScreen({
             compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
           } font-bold transition-colors ${
             retryState.active
-              ? 'bg-[#e6912c] text-white border-b-3 border-[#9e5d13]'
+              ? 'bg-[#e6912c] text-white ring-1 ring-[#e6912c]/60'
               : 'btn-chess-dark'
           }`}
         >
@@ -1099,7 +1099,7 @@ export function MoveReviewScreen({
           compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
         } font-bold transition-colors ${
           pvPlayback.active
-            ? 'bg-[#5c8bb0] text-white border-b-3 border-[#395e7a]'
+            ? 'bg-[#5c8bb0] text-white ring-1 ring-[#5c8bb0]/60'
             : 'btn-chess-dark'
         }`}
       >
@@ -1122,7 +1122,7 @@ export function MoveReviewScreen({
           compact ? 'py-1.5 text-[10.5px]' : 'py-2 text-[11px]'
         } font-bold transition-colors ${
           showBestArrow && !bestButtonDisabled
-            ? 'bg-[#81b64c]/30 text-[#c7eb9b] ring-1 ring-[#81b64c] border-b-3 border-[#45752a]'
+            ? 'bg-[#81b64c]/30 text-[#c7eb9b] ring-1 ring-[#81b64c] ring-1 ring-[#5ea83c]/60'
             : 'btn-chess-dark'
         }`}
       >
@@ -1156,15 +1156,15 @@ export function MoveReviewScreen({
   );
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#312e2b]">
-      {/* TOP NAVIGATION BAR */}
-      <header className="shrink-0 border-b border-white/10 bg-[#262421] safe-top">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#0f0f11]">
+      {/* TOP NAVIGATION BAR — Frosted Apple Glass */}
+      <header className="shrink-0 border-b border-white/[0.08] bg-[#161618]/80 backdrop-blur-xl safe-top">
         <div className="mx-auto flex h-10 lg:h-11 max-w-[1240px] items-center justify-between px-2 lg:px-4">
           <button
             type="button"
             onClick={onBackToSummary}
             aria-label="Zurück zur Übersicht"
-            className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+            className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white active:scale-95"
           >
             <ArrowLeft className="h-4 w-4 lg:h-5 lg:w-5" />
           </button>
@@ -1188,7 +1188,7 @@ export function MoveReviewScreen({
               className={`flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg active:scale-95 ${
                 freeMode
                   ? 'bg-[#81b64c] text-white'
-                  : 'text-[#bababa] hover:bg-white/10 hover:text-white'
+                  : 'text-[#a1a1a6] hover:bg-white/10 hover:text-white'
               }`}
             >
               <Search className="h-4 w-4" />
@@ -1197,7 +1197,7 @@ export function MoveReviewScreen({
               type="button"
               onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}
               title="Brett drehen"
-              className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+              className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white active:scale-95"
             >
               <ArrowUpDown className="h-4 w-4" />
             </button>
@@ -1205,7 +1205,7 @@ export function MoveReviewScreen({
               type="button"
               onClick={onOpenSettings}
               title="Einstellungen"
-              className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+              className="flex h-8 w-8 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white active:scale-95"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -1284,14 +1284,14 @@ export function MoveReviewScreen({
         {/* Mobile Horizontal Move Strip */}
         <nav
           aria-label="Zugliste"
-          className="flex h-9 shrink-0 items-center border-t border-white/10 bg-[#262421] px-1"
+          className="flex h-9 shrink-0 items-center border-t border-white/[0.08] bg-[#1c1c1e] px-1"
         >
           <button
             type="button"
             onClick={() => navigateToPly(currentPly - 1)}
             disabled={currentPly <= 0 || freeMode}
             aria-label="Vorheriger Zug"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white disabled:opacity-30"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white disabled:opacity-30"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -1315,12 +1315,12 @@ export function MoveReviewScreen({
                   }}
                   className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-bold transition-colors ${
                     isActive
-                      ? 'bg-[#4b4742] text-white ring-1 ring-white/25'
-                      : 'text-[#bababa] hover:bg-white/5 hover:text-white'
+                      ? 'bg-[#3a3a3c] text-white ring-1 ring-white/25'
+                      : 'text-[#a1a1a6] hover:bg-white/5 hover:text-white'
                   }`}
                 >
                   {m.color === 'w' && (
-                    <span className="text-[10px] font-semibold text-[#8b8987]">
+                    <span className="text-[10px] font-semibold text-[#6e6e73]">
                       {m.moveNumber}.
                     </span>
                   )}
@@ -1341,14 +1341,14 @@ export function MoveReviewScreen({
             onClick={() => navigateToPly(currentPly + 1)}
             disabled={currentPly >= totalPlies || freeMode}
             aria-label="Nächster Zug"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white disabled:opacity-30"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white disabled:opacity-30"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </nav>
 
         {/* Mobile Bottom Action Bar */}
-        <footer className="shrink-0 border-t border-white/10 bg-[#262421] px-2 pt-1.5 safe-bottom">
+        <footer className="shrink-0 border-t border-white/[0.08] bg-[#1c1c1e] px-2 pt-1.5 safe-bottom">
           {renderActionButtons(true)}
         </footer>
       </div>
@@ -1430,9 +1430,9 @@ export function MoveReviewScreen({
         </section>
 
         {/* RIGHT COLUMN: Coach Card + 2-Column Scrollable Move Table + Controls */}
-        <aside className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-[#262421] ring-1 ring-white/10 shadow-xl">
+        <aside className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-[#1c1c1e] ring-1 ring-white/[0.08] shadow-xl">
           {/* Desktop Coach Section */}
-          <div className="shrink-0 border-b border-white/10 p-3.5">
+          <div className="shrink-0 border-b border-white/[0.08] p-3.5">
             <div className="flex items-start gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -1456,7 +1456,7 @@ export function MoveReviewScreen({
                   key={pair.moveNumber}
                   className="grid grid-cols-[34px_1fr_1fr] items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs odd:bg-white/[0.02]"
                 >
-                  <span className="font-mono text-[11px] font-semibold text-[#8b8987]">
+                  <span className="font-mono text-[11px] font-semibold text-[#6e6e73]">
                     {pair.moveNumber}.
                   </span>
 
@@ -1477,7 +1477,7 @@ export function MoveReviewScreen({
                         }}
                         className={`flex items-center justify-between gap-1 rounded-md px-2 py-1 text-left font-bold transition-colors ${
                           isActive
-                            ? 'bg-[#4b4742] text-white ring-1 ring-white/25'
+                            ? 'bg-[#3a3a3c] text-white ring-1 ring-white/25'
                             : 'text-[#d4d2cf] hover:bg-white/5 hover:text-white'
                         }`}
                       >
@@ -1498,13 +1498,13 @@ export function MoveReviewScreen({
           </div>
 
           {/* Desktop Bottom Navigation & Action Controls */}
-          <div className="shrink-0 border-t border-white/10 bg-[#211f1c] p-3 space-y-2">
+          <div className="shrink-0 border-t border-white/[0.08] bg-[#141416] p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => navigateToPly(0)}
                 disabled={currentPly <= 0 || freeMode}
-                className="rounded-lg bg-[#312e2b] px-2.5 py-1 text-[11px] font-bold text-[#bababa] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+                className="rounded-lg bg-[#0f0f11] px-2.5 py-1 text-[11px] font-bold text-[#a1a1a6] hover:bg-[#2c2c2e] hover:text-white disabled:opacity-35"
               >
                 Start
               </button>
@@ -1514,11 +1514,11 @@ export function MoveReviewScreen({
                   onClick={() => navigateToPly(currentPly - 1)}
                   disabled={currentPly <= 0 || freeMode}
                   aria-label="Vorheriger Zug"
-                  className="flex h-8 w-10 items-center justify-center rounded-lg bg-[#312e2b] text-[#d4d2cf] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+                  className="flex h-8 w-10 items-center justify-center rounded-lg bg-[#0f0f11] text-[#d4d2cf] hover:bg-[#2c2c2e] hover:text-white disabled:opacity-35"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <span className="min-w-[60px] text-center font-mono text-[11px] font-bold text-[#9c9a97]">
+                <span className="min-w-[60px] text-center font-mono text-[11px] font-bold text-[#8e8e93]">
                   {currentPly}/{totalPlies}
                 </span>
                 <button
@@ -1526,7 +1526,7 @@ export function MoveReviewScreen({
                   onClick={() => navigateToPly(currentPly + 1)}
                   disabled={currentPly >= totalPlies || freeMode}
                   aria-label="Nächster Zug"
-                  className="flex h-8 w-10 items-center justify-center rounded-lg bg-[#312e2b] text-[#d4d2cf] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+                  className="flex h-8 w-10 items-center justify-center rounded-lg bg-[#0f0f11] text-[#d4d2cf] hover:bg-[#2c2c2e] hover:text-white disabled:opacity-35"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -1535,7 +1535,7 @@ export function MoveReviewScreen({
                 type="button"
                 onClick={() => navigateToPly(totalPlies)}
                 disabled={currentPly >= totalPlies || freeMode}
-                className="rounded-lg bg-[#312e2b] px-2.5 py-1 text-[11px] font-bold text-[#bababa] hover:bg-[#3c3934] hover:text-white disabled:opacity-35"
+                className="rounded-lg bg-[#0f0f11] px-2.5 py-1 text-[11px] font-bold text-[#a1a1a6] hover:bg-[#2c2c2e] hover:text-white disabled:opacity-35"
               >
                 Ende
               </button>

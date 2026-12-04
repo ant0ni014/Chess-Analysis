@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { X, Volume2, VolumeX, Radio, Cpu, User, Rows3, Database, Lock, Trash2 } from 'lucide-react';
@@ -121,16 +121,16 @@ export function SettingsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-[#262421] border border-white/10 shadow-2xl"
+        className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-[#1c1c1e] border border-white/[0.08] shadow-2xl"
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#262421] px-4 py-3.5">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.08] bg-[#1c1c1e] px-4 py-3.5">
           <h2 className="text-base font-extrabold text-white">Einstellungen</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Schließen"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -139,7 +139,7 @@ export function SettingsModal({
         <div className="space-y-5 p-4">
           {/* Chess.com Username */}
           <div>
-            <label className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#bababa]">
+            <label className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#a1a1a6]">
               <User className="h-3.5 w-3.5 text-[#81b64c]" />
               Chess.com Benutzername
             </label>
@@ -148,13 +148,13 @@ export function SettingsModal({
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="antonPN"
-              className="w-full rounded-xl bg-[#211f1c] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+              className="w-full rounded-xl bg-[#141416] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
             />
           </div>
 
           {/* Engine Analysis Preset */}
           <div>
-            <label className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#bababa]">
+            <label className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#a1a1a6]">
               <Cpu className="h-3.5 w-3.5 text-[#81b64c]" />
               Stockfish-Analyse-Preset
             </label>
@@ -170,27 +170,27 @@ export function SettingsModal({
                     className={`flex flex-col items-start rounded-xl p-2.5 text-left transition-all ${
                       active
                         ? 'bg-[#81b64c]/20 ring-2 ring-[#81b64c] text-white'
-                        : 'bg-[#211f1c] ring-1 ring-white/10 text-[#bababa] hover:bg-[#312e2b]'
+                        : 'bg-[#141416] ring-1 ring-white/[0.08] text-[#a1a1a6] hover:bg-[#0f0f11]'
                     }`}
                   >
                     <span className="text-sm font-extrabold text-white">{cfg.label}</span>
                     <span className="mt-0.5 text-[11px] font-semibold text-[#81b64c]">
                       {cfg.approxDuration}
                     </span>
-                    <span className="mt-1 text-[10px] leading-tight text-[#9c9a97]">
+                    <span className="mt-1 text-[10px] leading-tight text-[#8e8e93]">
                       {cfg.movetimeMs} ms · T{cfg.maxDepth}
                     </span>
                   </button>
                 );
               })}
             </div>
-            <p className="mt-2 text-xs text-[#9c9a97]">
+            <p className="mt-2 text-xs text-[#8e8e93]">
               {ANALYSIS_PRESETS[preset].description}
             </p>
           </div>
 
           {/* Toggles */}
-          <div className="space-y-2.5 rounded-xl bg-[#211f1c] p-3 ring-1 ring-white/5">
+          <div className="space-y-2.5 rounded-xl bg-[#141416] p-3 ring-1 ring-white/[0.06]">
             <ToggleRow
               icon={<Radio className="h-4 w-4 text-[#81b64c]" />}
               title="Live-Polling (alle 30 Sek.)"
@@ -204,7 +204,7 @@ export function SettingsModal({
                 soundEnabled ? (
                   <Volume2 className="h-4 w-4 text-[#81b64c]" />
                 ) : (
-                  <VolumeX className="h-4 w-4 text-[#9c9a97]" />
+                  <VolumeX className="h-4 w-4 text-[#8e8e93]" />
                 )
               }
               title="Zug-Sounds"
@@ -223,23 +223,23 @@ export function SettingsModal({
           </div>
 
           {/* System Status & Browser Storage */}
-          <div className="rounded-xl bg-[#211f1c] p-3 ring-1 ring-white/5 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9c9a97]">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#262421] px-2.5 py-1 ring-1 ring-white/10">
+          <div className="rounded-xl bg-[#141416] p-3 ring-1 ring-white/[0.06] space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8e8e93]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1c1c1e] px-2.5 py-1 ring-1 ring-white/[0.08]">
                 <Database className="h-3 w-3 text-[#81b64c]" />
                 Speicher:{' '}
                 <strong className="text-white">
                   {storageMode === 'supabase' ? 'Supabase Cloud' : 'Browser (IndexedDB)'}
                 </strong>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#262421] px-2.5 py-1 ring-1 ring-white/10">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1c1c1e] px-2.5 py-1 ring-1 ring-white/[0.08]">
                 <Lock className="h-3 w-3 text-[#81b64c]" />
                 PIN: <strong className="text-white">{pinEnabled ? 'Aktiv' : 'Aus'}</strong>
               </span>
             </div>
 
             {storageStats && (
-              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-[#bababa]">
+              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-[#a1a1a6]">
                 <span>
                   Lokal gespeichert: <strong className="text-white">{storageStats.gamesCount}</strong> Partien ·{' '}
                   <strong className="text-white">{storageStats.analysesCount}</strong> Analysen (
@@ -250,7 +250,7 @@ export function SettingsModal({
                     type="button"
                     disabled={clearingCache}
                     onClick={() => void handleClearCache()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#312e2b] px-2 py-1 text-[10px] font-bold text-[#ff9b90] hover:bg-[#ca3431]/25 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0f0f11] px-2 py-1 text-[10px] font-bold text-[#ff9b90] hover:bg-[#ca3431]/25 disabled:opacity-50"
                   >
                     <Trash2 className="h-3 w-3" />
                     {clearingCache ? 'Leert…' : 'Cache leeren'}
@@ -268,7 +268,7 @@ export function SettingsModal({
         </div>
 
         {/* Sticky Footer */}
-        <div className="border-t border-white/10 bg-[#262421] px-4 py-3 safe-bottom">
+        <div className="border-t border-white/[0.08] bg-[#1c1c1e] px-4 py-3 safe-bottom">
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -306,12 +306,12 @@ function ToggleRow({
         <div className="mt-0.5 shrink-0">{icon}</div>
         <div>
           <div className="text-sm font-bold text-white">{title}</div>
-          <div className="text-[11px] leading-snug text-[#9c9a97]">{subtitle}</div>
+          <div className="text-[11px] leading-snug text-[#8e8e93]">{subtitle}</div>
         </div>
       </div>
       <div
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-[#81b64c]' : 'bg-[#3c3934]'
+          checked ? 'bg-[#81b64c]' : 'bg-[#2c2c2e]'
         }`}
       >
         <span

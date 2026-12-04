@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Chess Game Review',
-  description: 'Mobile-First Chess.com Game Review mit Stockfish WASM & deutschen Zugerklärungen',
+  title: 'Chess Analysis',
+  description: 'Chess.com Partieanalyse mit Stockfish 18 WASM & deutschen Zugerklärungen',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Game Review',
+    title: 'Chess Analysis',
   },
   icons: {
     icon: [
@@ -25,7 +25,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#262421',
+  themeColor: '#161618',
 };
 
 export default function RootLayout({
@@ -35,8 +35,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="de" className="dark">
-      <body className="bg-[#312e2b] text-white antialiased selection:bg-[#81b64c]/30">
-        <div className="min-h-[100dvh] w-full bg-[#312e2b]">
+      <body className="bg-[#0f0f11] text-[#f5f5f7] antialiased selection:bg-[#5ea83c]/30">
+        <div className="min-h-[100dvh] w-full bg-[#0f0f11]">
           {children}
         </div>
       </body>

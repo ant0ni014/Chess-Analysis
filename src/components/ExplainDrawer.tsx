@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from 'react';
 import { X, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -37,7 +37,7 @@ function renderFormattedText(text: string) {
         return (
           <code
             key={idx}
-            className="rounded bg-[#3c3934] px-1.5 py-0.5 font-mono text-[12px] font-bold text-[#c7eb9b]"
+            className="rounded bg-[#2c2c2e] px-1.5 py-0.5 font-mono text-[12px] font-bold text-[#c7eb9b]"
           >
             {part.slice(1, -1)}
           </code>
@@ -159,7 +159,7 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[82dvh] w-full max-w-[520px] flex-col rounded-t-2xl bg-[#262421] border-t border-white/15 shadow-2xl"
+        className="flex max-h-[82dvh] w-full max-w-[520px] flex-col rounded-t-2xl bg-[#1c1c1e] border-t border-white/15 shadow-2xl"
       >
         {/* Drag handle */}
         <div className="flex justify-center pt-2.5 pb-1">
@@ -167,7 +167,7 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
         </div>
 
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <ClassificationBadge classification={move.classification} size="md" />
             <div className="min-w-0">
@@ -182,7 +182,7 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
                   {meta.label}
                 </span>
               </div>
-              <div className="text-[11px] font-semibold text-[#9c9a97]">
+              <div className="text-[11px] font-semibold text-[#8e8e93]">
                 Bewertung: {formatEvalLabel(move.evalBefore)} → {formatEvalLabel(move.evalAfter)}
               </div>
             </div>
@@ -192,7 +192,7 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
             type="button"
             onClick={onClose}
             aria-label="Schließen"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -202,8 +202,8 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {/* Stockfish PV Pill Row */}
           {move.pvLineSanDe.length > 0 && (
-            <div className="rounded-xl bg-[#211f1c] p-3 ring-1 ring-white/5">
-              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9c9a97]">
+            <div className="rounded-xl bg-[#141416] p-3 ring-1 ring-white/[0.06]">
+              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#8e8e93]">
                 Stockfish-Hauptvariante
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -213,7 +213,7 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
                     className={`rounded-md px-2 py-0.5 text-xs font-bold ${
                       idx === 0
                         ? 'bg-[#81b64c]/25 text-[#c7eb9b] ring-1 ring-[#81b64c]/50'
-                        : 'bg-[#312e2b] text-[#d4d2cf]'
+                        : 'bg-[#0f0f11] text-[#d4d2cf]'
                     }`}
                   >
                     {san}
@@ -224,14 +224,14 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
           )}
 
           {/* Coach AI Body */}
-          <div className="rounded-xl bg-[#211f1c] p-3.5 ring-1 ring-white/5">
+          <div className="rounded-xl bg-[#141416] p-3.5 ring-1 ring-white/[0.06]">
             <div className="mb-2.5 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#81b64c]">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Warum genau?</span>
               </div>
               {cached && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#312e2b] px-2 py-0.5 text-[10px] font-bold text-[#9c9a97]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#0f0f11] px-2 py-0.5 text-[10px] font-bold text-[#8e8e93]">
                   <CheckCircle2 className="h-3 w-3 text-[#81b64c]" />
                   Aus Cache
                 </span>
@@ -245,10 +245,10 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
 
             {loading ? (
               <div className="space-y-2.5 py-2">
-                <div className="h-3.5 w-11/12 animate-pulse rounded bg-[#312e2b]" />
-                <div className="h-3.5 w-full animate-pulse rounded bg-[#312e2b]" />
-                <div className="h-3.5 w-4/5 animate-pulse rounded bg-[#312e2b]" />
-                <div className="h-3.5 w-3/4 animate-pulse rounded bg-[#312e2b]" />
+                <div className="h-3.5 w-11/12 animate-pulse rounded bg-[#0f0f11]" />
+                <div className="h-3.5 w-full animate-pulse rounded bg-[#0f0f11]" />
+                <div className="h-3.5 w-4/5 animate-pulse rounded bg-[#0f0f11]" />
+                <div className="h-3.5 w-3/4 animate-pulse rounded bg-[#0f0f11]" />
               </div>
             ) : error ? (
               <div className="flex items-start gap-2 rounded-lg bg-[#ca3431]/20 p-3 text-xs font-semibold text-[#ff7769]">
@@ -262,7 +262,7 @@ export function ExplainDrawer({ open, onClose, gameId, move }: ExplainDrawerProp
         </div>
 
         {/* Footer */}
-        <div className="border-t border-white/10 px-4 py-3 safe-bottom">
+        <div className="border-t border-white/[0.08] px-4 py-3 safe-bottom">
           <button
             type="button"
             onClick={onClose}

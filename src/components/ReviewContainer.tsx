@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -177,7 +177,7 @@ export function ReviewContainer({
 
   if (hydrating) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[#312e2b]">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#0f0f11]">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#81b64c] border-t-transparent" />
       </div>
     );
@@ -185,11 +185,11 @@ export function ReviewContainer({
 
   if (!game) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#312e2b] px-6 text-center">
-        <div className="w-full max-w-sm rounded-2xl bg-[#262421] p-6 ring-1 ring-white/10 shadow-xl">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0f0f11] px-6 text-center">
+        <div className="w-full max-w-sm rounded-2xl bg-[#1c1c1e] p-6 ring-1 ring-white/[0.08] shadow-xl">
           <AlertCircle className="mx-auto mb-3 h-10 w-10 text-[#e6912c]" />
           <h1 className="text-lg font-extrabold text-white">Partie nicht gefunden</h1>
-          <p className="mt-1.5 text-xs text-[#bababa]">
+          <p className="mt-1.5 text-xs text-[#a1a1a6]">
             Diese Partie ist in diesem Browser noch nicht gespeichert. Synchronisiere deine Partien auf der Startseite und öffne sie erneut.
           </p>
           <button
@@ -206,13 +206,13 @@ export function ReviewContainer({
 
   if (!analysis || analyzing) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#312e2b] px-6 text-center">
-        <div className="w-full max-w-xs rounded-2xl bg-[#262421] p-6 ring-1 ring-white/10 shadow-xl">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0f0f11] px-6 text-center">
+        <div className="w-full max-w-xs rounded-2xl bg-[#1c1c1e] p-6 ring-1 ring-white/[0.08] shadow-xl">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#81b64c]/20 ring-1 ring-[#81b64c]/40">
             <Cpu className={`h-7 w-7 text-[#81b64c] ${analyzing ? 'animate-pulse' : ''}`} />
           </div>
           <h1 className="text-lg font-extrabold text-white">Stockfish analysiert…</h1>
-          <p className="mt-1 text-xs text-[#bababa]">
+          <p className="mt-1 text-xs text-[#a1a1a6]">
             {game.white_username} vs. {game.black_username}
           </p>
 
@@ -222,7 +222,7 @@ export function ReviewContainer({
                 <span className="font-semibold text-[#d4d2cf]">{progress.phaseLabel}</span>
                 <span className="font-black text-[#81b64c]">{progress.percent} %</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#312e2b]">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#0f0f11]">
                 <div
                   className="h-full rounded-full bg-[#81b64c] transition-all duration-200"
                   style={{ width: `${progress.percent}%` }}
@@ -252,7 +252,7 @@ export function ReviewContainer({
               abortRef.current?.abort();
               router.push('/');
             }}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#9c9a97] hover:text-white"
+            className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#8e8e93] hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Zurück zur Partieliste

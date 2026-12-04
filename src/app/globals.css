@@ -1,76 +1,78 @@
 @import "tailwindcss";
 
 :root {
-  --bg-main: #312e2b;
-  --bg-bar: #262421;
-  --bg-card: #211f1c;
-  --bg-elevated: #3c3934;
+  --bg-main: #0f0f11;
+  --bg-bar: #161618;
+  --bg-card: #1c1c1e;
+  --bg-elevated: #2c2c2e;
+  --hairline: rgba(255, 255, 255, 0.08);
   --board-light: #eeeed2;
   --board-dark: #769656;
-  --cta-green: #81b64c;
-  --cta-green-hover: #95cc5b;
-  --cta-green-border: #45752a;
-  --text-primary: #ffffff;
-  --text-secondary: #bababa;
-  --text-muted: #8b8987;
+  --cta-green: #5ea83c;
+  --cta-green-hover: #6ab946;
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --text-muted: #6e6e73;
 }
 
 html,
 body {
   background-color: var(--bg-main);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
 
-/* Chess.com 3D primary green button */
+/* Refined Apple-style primary CTA button */
 .btn-chess-primary {
-  background-color: #81b64c;
-  border-bottom: 4px solid #45752a;
+  background-color: var(--cta-green);
   color: #ffffff;
-  font-weight: 800;
-  transition: transform 80ms ease, background-color 120ms ease, filter 120ms ease;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 120ms cubic-bezier(0.25, 1, 0.5, 1), background-color 150ms ease, opacity 150ms ease;
 }
 
 .btn-chess-primary:hover:not(:disabled) {
-  background-color: #90c45a;
+  background-color: var(--cta-green-hover);
 }
 
 .btn-chess-primary:active:not(:disabled) {
-  transform: translateY(2px);
-  border-bottom-width: 2px;
+  transform: scale(0.985);
 }
 
 .btn-chess-primary:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* Chess.com secondary dark 3D button */
+/* Refined Apple-style secondary dark button */
 .btn-chess-dark {
-  background-color: #3c3934;
-  border-bottom: 3px solid #211f1c;
-  color: #e5e5e5;
-  font-weight: 700;
-  transition: transform 80ms ease, background-color 120ms ease;
+  background-color: #2c2c2e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 120ms cubic-bezier(0.25, 1, 0.5, 1), background-color 150ms ease, opacity 150ms ease;
 }
 
 .btn-chess-dark:hover:not(:disabled) {
-  background-color: #48443e;
+  background-color: #3a3a3c;
 }
 
 .btn-chess-dark:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.985);
 }
 
 .btn-chess-dark:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
-/* Hide scrollbars cleanly for horizontal move strip */
+/* Hide scrollbars cleanly */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -79,20 +81,12 @@ body {
   scrollbar-width: none;
 }
 
-/* Coach speech bubble pointer triangle */
-.coach-bubble::before {
-  content: "";
-  position: absolute;
-  left: -8px;
-  top: 16px;
-  width: 0;
-  height: 0;
-  border-top: 7px solid transparent;
-  border-bottom: 7px solid transparent;
-  border-right: 9px solid #ffffff;
+/* Clean Apple-style card for Coach commentary (no cartoonish speech triangle) */
+.coach-bubble {
+  border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-/* Safe area helper */
+/* Safe area helpers */
 .safe-bottom {
   padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
 }

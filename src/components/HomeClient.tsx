@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -436,7 +436,7 @@ export function HomeClient({
   // Initial Hydration Spinner
   if (hydrating) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[#312e2b]">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#0f0f11]">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#81b64c] border-t-transparent" />
       </div>
     );
@@ -445,8 +445,8 @@ export function HomeClient({
   // First-time Welcome / Username Login Screen
   if (!settings.chess_username) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#312e2b] px-4 py-10">
-        <div className="w-full max-w-md rounded-2xl bg-[#262421] p-6 sm:p-7 ring-1 ring-white/10 shadow-2xl">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0f0f11] px-4 py-10">
+        <div className="w-full max-w-md rounded-2xl bg-[#1c1c1e] p-6 sm:p-7 ring-1 ring-white/[0.08] shadow-2xl">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo.png"
@@ -456,7 +456,7 @@ export function HomeClient({
           <h1 className="text-center text-xl font-extrabold text-white">
             Chess Analysis
           </h1>
-          <p className="mt-1.5 text-center text-xs sm:text-sm text-[#bababa]">
+          <p className="mt-1.5 text-center text-xs sm:text-sm text-[#a1a1a6]">
             Gib deinen <strong className="text-white">Chess.com-Benutzernamen</strong> ein, um
             deine Partien direkt mit Stockfish 18 zu analysieren — komplett kostenlos im Browser.
           </p>
@@ -469,7 +469,7 @@ export function HomeClient({
             className="mt-5 space-y-3"
           >
             <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#9c9a97]">
+              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#8e8e93]">
                 Chess.com Benutzername
               </label>
               <input
@@ -478,7 +478,7 @@ export function HomeClient({
                 value={loginInput}
                 onChange={(e) => setLoginInput(e.target.value)}
                 placeholder="z. B. antonPN"
-                className="w-full rounded-xl bg-[#211f1c] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+                className="w-full rounded-xl bg-[#141416] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
               />
             </div>
 
@@ -492,8 +492,8 @@ export function HomeClient({
           </form>
 
           {recentUsers.length > 0 && (
-            <div className="mt-5 border-t border-white/10 pt-4">
-              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#9c9a97]">
+            <div className="mt-5 border-t border-white/[0.08] pt-4">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#8e8e93]">
                 Zuletzt genutzt
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -502,7 +502,7 @@ export function HomeClient({
                     key={u}
                     type="button"
                     onClick={() => void handleSwitchAccount(u)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#312e2b] px-2.5 py-1.5 text-xs font-bold text-white ring-1 ring-white/10 hover:bg-[#3c3934]"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f0f11] px-2.5 py-1.5 text-xs font-bold text-white ring-1 ring-white/[0.08] hover:bg-[#2c2c2e]"
                   >
                     <User className="h-3 w-3 text-[#81b64c]" />
                     {u}
@@ -518,7 +518,7 @@ export function HomeClient({
 
   return (
     <div
-      className="flex min-h-[100dvh] flex-col bg-[#312e2b]"
+      className="flex min-h-[100dvh] flex-col bg-[#0f0f11]"
       onTouchStart={(e) => {
         if (window.scrollY <= 2) {
           touchStartYRef.current = e.touches[0].clientY;
@@ -541,18 +541,18 @@ export function HomeClient({
         setPullDistance(0);
       }}
     >
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#262421] safe-top">
+      {/* Top Bar — Frosted Apple Glass */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#161618]/80 backdrop-blur-xl safe-top">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.png"
               alt="Logo"
-              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow ring-1 ring-white/15"
+              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm ring-1 ring-white/15"
             />
             <div className="min-w-0">
-              <h1 className="truncate text-sm sm:text-base font-extrabold leading-tight text-white">
+              <h1 className="truncate text-sm sm:text-base font-semibold tracking-[-0.02em] leading-tight text-white">
                 Chess Analysis
               </h1>
               <button
@@ -562,22 +562,19 @@ export function HomeClient({
                   setAccountModalOpen(true);
                 }}
                 title="Account wechseln"
-                className="flex items-center gap-1 text-[11px] text-[#bababa] hover:text-white"
+                className="flex items-center gap-1 text-[11px] text-[#a1a1a6] hover:text-white transition-colors"
               >
-                <span className="truncate max-w-[140px] sm:max-w-[220px] font-semibold text-[#d9d7d4]">
+                <span className="truncate max-w-[140px] sm:max-w-[220px] font-medium text-[#d9d7d4]">
                   {settings.chess_username}
                 </span>
-                <ArrowRightLeft className="h-2.5 w-2.5 shrink-0 text-[#81b64c]" />
+                <ArrowRightLeft className="h-2.5 w-2.5 shrink-0 text-[#5ea83c]" />
                 {settings.auto_poll && (
                   <span
-                    className="ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#81b64c]"
-                    title="Live-Polling aktiv (alle 30 Sek.)"
+                    className="ml-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#5ea83c]"
+                    title="Automatischer Sync aktiv (alle 30 Sek.)"
                   >
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#81b64c] opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#81b64c]" />
-                    </span>
-                    Live
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#5ea83c]" />
+                    Sync
                   </span>
                 )}
               </button>
@@ -589,7 +586,7 @@ export function HomeClient({
               type="button"
               onClick={() => setImportOpen(true)}
               title="PGN oder URL importieren"
-              className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+              className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white active:scale-95"
             >
               <Upload className="h-4 w-4" />
               <span className="hidden sm:inline text-xs font-bold">Import</span>
@@ -602,7 +599,7 @@ export function HomeClient({
               }}
               disabled={syncing}
               title="Jetzt mit Chess.com synchronisieren"
-              className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95 disabled:opacity-50"
+              className="flex h-8 w-8 sm:h-9 sm:w-auto sm:gap-1.5 sm:px-3 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white active:scale-95 disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-[#81b64c]' : ''}`} />
               <span className="hidden sm:inline text-xs font-bold">Sync</span>
@@ -611,7 +608,7 @@ export function HomeClient({
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="Einstellungen"
-              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white active:scale-95"
+              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white active:scale-95"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -630,19 +627,19 @@ export function HomeClient({
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 pt-3 sm:px-5 sm:pt-4">
         {/* All-Time Chess.com Stats Strip */}
         {allTimeStats && (
-          <section className="mb-3 rounded-2xl bg-[#262421] p-3 sm:p-3.5 ring-1 ring-white/5 shadow-sm">
+          <section className="mb-3 rounded-2xl bg-[#1c1c1e] p-3 sm:p-3.5 ring-1 ring-white/[0.06] shadow-sm">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#bababa]">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#a1a1a6]">
                 <BarChart3 className="h-3.5 w-3.5 text-[#81b64c]" />
                 <span>All-Time Stats · {allTimeStats.username}</span>
               </div>
               {allTimeStats.totalGames > 0 && (
                 <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                  <span className="text-[#9c9a97]">{allTimeStats.totalGames} Partien</span>
+                  <span className="text-[#8e8e93]">{allTimeStats.totalGames} Partien</span>
                   <span className="text-white/20">·</span>
                   <span className="text-[#9ce05a]">{allTimeStats.totalWins}S</span>
                   <span className="text-[#ff7769]">{allTimeStats.totalLosses}N</span>
-                  <span className="text-[#bababa]">{allTimeStats.totalDraws}R</span>
+                  <span className="text-[#a1a1a6]">{allTimeStats.totalDraws}R</span>
                   <span className="rounded bg-[#81b64c]/20 px-1.5 py-0.2 text-[10px] font-extrabold text-[#9ce05a]">
                     {allTimeStats.winRate}%
                   </span>
@@ -654,12 +651,12 @@ export function HomeClient({
               {allTimeStats.modes.map((m) => (
                 <div
                   key={m.key}
-                  className="flex items-center justify-between rounded-xl bg-[#211f1c] px-2.5 py-2 ring-1 ring-white/5"
+                  className="flex items-center justify-between rounded-xl bg-[#141416] px-2.5 py-2 ring-1 ring-white/[0.06]"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <TimeControlIcon timeClass={m.key} />
                     <div className="min-w-0">
-                      <div className="text-[10.5px] font-bold text-[#9c9a97]">{m.label}</div>
+                      <div className="text-[10.5px] font-bold text-[#8e8e93]">{m.label}</div>
                       <div className="text-sm sm:text-base font-black leading-tight text-white tabular-nums">
                         {m.rating ?? '—'}
                       </div>
@@ -677,11 +674,11 @@ export function HomeClient({
               ))}
 
               {/* Local Analyzed Accuracy / Puzzle Best */}
-              <div className="flex items-center justify-between rounded-xl bg-[#211f1c] px-2.5 py-2 ring-1 ring-white/5">
+              <div className="flex items-center justify-between rounded-xl bg-[#141416] px-2.5 py-2 ring-1 ring-white/[0.06]">
                 <div className="flex items-center gap-2 min-w-0">
                   <Trophy className="h-3.5 w-3.5 shrink-0 text-[#d4af37]" />
                   <div className="min-w-0">
-                    <div className="text-[10.5px] font-bold text-[#9c9a97]">
+                    <div className="text-[10.5px] font-bold text-[#8e8e93]">
                       {avgAnalyzedAccuracy !== null ? 'Ø Genauigkeit' : 'Rätsel Best'}
                     </div>
                     <div className="text-sm sm:text-base font-black leading-tight text-white tabular-nums">
@@ -736,7 +733,7 @@ export function HomeClient({
 
           {/* Filter Bar + Sync Meta */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 rounded-xl bg-[#262421] p-1">
+            <div className="flex items-center gap-1 rounded-xl bg-[#1c1c1e] p-1">
               {(
                 [
                   ['all', `Alle (${games.length})`],
@@ -750,8 +747,8 @@ export function HomeClient({
                   onClick={() => setFilter(key)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
                     filter === key
-                      ? 'bg-[#3c3934] text-white'
-                      : 'text-[#9c9a97] hover:text-white'
+                      ? 'bg-[#2c2c2e] text-white'
+                      : 'text-[#8e8e93] hover:text-white'
                   }`}
                 >
                   {label}
@@ -760,7 +757,7 @@ export function HomeClient({
             </div>
 
             {lastSyncedAt && (
-              <span className="text-[10px] sm:text-xs font-medium text-[#8b8987]">
+              <span className="text-[10px] sm:text-xs font-medium text-[#6e6e73]">
                 Sync {lastSyncedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
@@ -774,12 +771,12 @@ export function HomeClient({
               {[0, 1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className="h-[72px] animate-pulse rounded-xl bg-[#262421] ring-1 ring-white/5"
+                  className="h-[72px] animate-pulse rounded-xl bg-[#1c1c1e] ring-1 ring-white/[0.06]"
                 />
               ))}
             </div>
           ) : dayGroups.length === 0 ? (
-            <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-2xl bg-[#262421] p-6 text-center ring-1 ring-white/5">
+            <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-2xl bg-[#1c1c1e] p-6 text-center ring-1 ring-white/[0.06]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
@@ -787,7 +784,7 @@ export function HomeClient({
                 className="mb-3 h-12 w-12 rounded-xl object-cover opacity-90"
               />
               <h2 className="text-base font-extrabold text-white">Keine Partien gefunden</h2>
-              <p className="mt-1 text-xs text-[#bababa]">
+              <p className="mt-1 text-xs text-[#a1a1a6]">
                 {games.length === 0
                   ? `Für „${settings.chess_username}“ wurden in den letzten 2 Monatsarchiven keine Standard-Schachpartien gefunden.`
                   : 'In diesem Filter gibt es aktuell keine Partien.'}
@@ -828,14 +825,14 @@ export function HomeClient({
                     <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-[#e5e5e5]">
                       {group.label}
                     </h2>
-                    <span className="rounded-full bg-[#262421] px-2 py-0.5 text-[10px] font-bold text-[#9c9a97] ring-1 ring-white/5">
+                    <span className="rounded-full bg-[#1c1c1e] px-2 py-0.5 text-[10px] font-bold text-[#8e8e93] ring-1 ring-white/[0.06]">
                       {group.games.length} {group.games.length === 1 ? 'Partie' : 'Partien'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-extrabold tabular-nums">
                     {group.wins > 0 && <span className="text-[#9ce05a]">{group.wins}S</span>}
                     {group.losses > 0 && <span className="text-[#ff7769]">{group.losses}N</span>}
-                    {group.draws > 0 && <span className="text-[#bababa]">{group.draws}R</span>}
+                    {group.draws > 0 && <span className="text-[#a1a1a6]">{group.draws}R</span>}
                   </div>
                 </div>
 
@@ -877,9 +874,9 @@ export function HomeClient({
                             router.push(`/review/${encodeURIComponent(game.id)}`);
                           }
                         }}
-                        className={`rounded-xl bg-[#262421] px-2.5 py-2 sm:px-3.5 sm:py-2.5 ring-1 ring-white/5 transition-colors ${
+                        className={`rounded-xl bg-[#1c1c1e] px-2.5 py-2 sm:px-3.5 sm:py-2.5 ring-1 ring-white/[0.06] transition-colors ${
                           game.analysis_summary
-                            ? 'cursor-pointer hover:bg-[#2c2926] active:bg-[#211f1c]'
+                            ? 'cursor-pointer hover:bg-[#242426] active:bg-[#141416]'
                             : ''
                         }`}
                       >
@@ -903,7 +900,7 @@ export function HomeClient({
                                   />
                                   <span
                                     title={isWhite ? 'Du warst Weiß' : 'Du warst Schwarz'}
-                                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-[2px] border border-[#262421] ${
+                                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-[2px] border border-[#1c1c1e] ${
                                       isWhite ? 'bg-[#f5f5f5]' : 'bg-[#1a1917] ring-1 ring-white/40'
                                     }`}
                                   />
@@ -912,7 +909,7 @@ export function HomeClient({
                                   {oppName}
                                 </span>
                                 {oppRating && (
-                                  <span className="shrink-0 text-[11px] sm:text-xs font-semibold text-[#9c9a97]">
+                                  <span className="shrink-0 text-[11px] sm:text-xs font-semibold text-[#8e8e93]">
                                     ({oppRating})
                                   </span>
                                 )}
@@ -923,7 +920,7 @@ export function HomeClient({
                                 </span>
                               </div>
 
-                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:text-xs text-[#9c9a97]">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:text-xs text-[#8e8e93]">
                                 <span className="inline-flex items-center gap-1 font-semibold text-[#d4d2cf]">
                                   <TimeControlIcon timeClass={game.time_class} />
                                   {timeClassLabel(game.time_class)}
@@ -931,7 +928,7 @@ export function HomeClient({
                                 {moveCount > 0 && <span>{moveCount} Züge</span>}
                                 <span>{formatGameTimeOnly(game.end_time)}</span>
                                 {game.opening_name && (
-                                  <span className="hidden sm:inline-flex items-center gap-1 truncate max-w-[260px] text-[#bababa]">
+                                  <span className="hidden sm:inline-flex items-center gap-1 truncate max-w-[260px] text-[#a1a1a6]">
                                     <BookOpen className="h-3 w-3 shrink-0 text-[#a88865]" />
                                     <span className="truncate">{game.opening_name}</span>
                                   </span>
@@ -945,11 +942,11 @@ export function HomeClient({
                             {ownAccuracy !== null ? (
                               <div className="flex items-center gap-2">
                                 <div className="flex flex-col items-end">
-                                  <span className="rounded-lg bg-[#3c3934] px-2.5 py-0.5 text-xs sm:text-sm font-extrabold text-white ring-1 ring-[#81b64c]/40 tabular-nums">
+                                  <span className="rounded-lg bg-[#2c2c2e] px-2.5 py-0.5 text-xs sm:text-sm font-extrabold text-white ring-1 ring-[#81b64c]/40 tabular-nums">
                                     {ownAccuracy.toFixed(1)} %
                                   </span>
                                   {oppAccuracy !== null && (
-                                    <span className="mt-0.5 hidden sm:inline text-[10px] font-semibold text-[#9c9a97] tabular-nums">
+                                    <span className="mt-0.5 hidden sm:inline text-[10px] font-semibold text-[#8e8e93] tabular-nums">
                                       Gegner {oppAccuracy.toFixed(1)} %
                                     </span>
                                   )}
@@ -974,7 +971,7 @@ export function HomeClient({
 
                         {/* Inline Stockfish Progress Bar when analyzing this game */}
                         {isThisAnalyzing && analysisProgress && (
-                          <div className="mt-2.5 rounded-lg bg-[#211f1c] p-2 ring-1 ring-[#81b64c]/30">
+                          <div className="mt-2.5 rounded-lg bg-[#141416] p-2 ring-1 ring-[#81b64c]/30">
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-bold text-white">
                                 {analysisProgress.phaseLabel}
@@ -989,13 +986,13 @@ export function HomeClient({
                                     e.stopPropagation();
                                     handleCancelAnalysis();
                                   }}
-                                  className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#bababa] hover:bg-white/10 hover:text-white"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#a1a1a6] hover:bg-white/10 hover:text-white"
                                 >
                                   Abbruch
                                 </button>
                               </div>
                             </div>
-                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#312e2b]">
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0f0f11]">
                               <div
                                 className="h-full rounded-full bg-[#81b64c] transition-all duration-200"
                                 style={{ width: `${analysisProgress.percent}%` }}
@@ -1021,9 +1018,9 @@ export function HomeClient({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-[#262421] border border-white/10 p-4 sm:p-5 shadow-2xl safe-bottom"
+            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-[#1c1c1e] border border-white/[0.08] p-4 sm:p-5 shadow-2xl safe-bottom"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2">
                 <User className="h-4 w-4 text-[#81b64c]" />
                 <h2 className="text-sm sm:text-base font-extrabold text-white">
@@ -1033,7 +1030,7 @@ export function HomeClient({
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#bababa] hover:bg-white/10 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#a1a1a6] hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1052,7 +1049,7 @@ export function HomeClient({
                 value={loginInput}
                 onChange={(e) => setLoginInput(e.target.value)}
                 placeholder="Chess.com Benutzername"
-                className="w-full rounded-xl bg-[#211f1c] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+                className="w-full rounded-xl bg-[#141416] px-3.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
               />
               <button
                 type="submit"
@@ -1064,8 +1061,8 @@ export function HomeClient({
             </form>
 
             {recentUsers.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-white/10">
-                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#9c9a97]">
+              <div className="mt-4 pt-3 border-t border-white/[0.08]">
+                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#8e8e93]">
                   Schnellwechsel
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1079,7 +1076,7 @@ export function HomeClient({
                         className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
                           isCurrent
                             ? 'bg-[#81b64c]/25 text-[#c7eb9b] ring-1 ring-[#81b64c]'
-                            : 'bg-[#312e2b] text-white ring-1 ring-white/10 hover:bg-[#3c3934]'
+                            : 'bg-[#0f0f11] text-white ring-1 ring-white/[0.08] hover:bg-[#2c2c2e]'
                         }`}
                       >
                         <User className="h-3 w-3" />
